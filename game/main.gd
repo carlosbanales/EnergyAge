@@ -1278,13 +1278,13 @@ func explode(pos: Vector2, size: float = 1.0) -> void:
 	var fire_colors := Gradient.new()
 	fire_colors.colors = PackedColorArray([Color("fff2a0"), Color("ff8a1f"), Color("5a2a18", 0.7), Color("2a2a2a", 0.0)])
 	fire_colors.offsets = PackedFloat32Array([0.0, 0.25, 0.65, 1.0])
-	var fire := _make_burst(pos, int(22 * size), 0.7, 30.0 * size, 90.0 * size, 5.0 * size, fire_colors)
+	var fire := _make_burst(pos, int(44 * size), 0.7, 30.0 * size, 90.0 * size, 5.0 * size, fire_colors)
 	fire.gravity = Vector2(0, -25)   # hot gas drifts upward
 	# sparks: small bright bits that fly further and fall
 	var spark_colors := Gradient.new()
 	spark_colors.colors = PackedColorArray([Color("ffffff"), Color("ffc040"), Color("ff6010", 0.0)])
 	spark_colors.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
-	var sparks := _make_burst(pos, int(14 * size), 0.8, 70.0 * size, 160.0 * size, 1.8, spark_colors)
+	var sparks := _make_burst(pos, int(28 * size), 0.8, 70.0 * size, 160.0 * size, 1.8, spark_colors)
 	sparks.gravity = Vector2(0, 220)
 
 
