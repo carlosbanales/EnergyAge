@@ -1,0 +1,29 @@
+# Godot generated cache (never edit or commit)
+.godot/
+game/.godot/
+
+# Godot export output and mono/user data
+*.translation
+export_presets.cfg
+.mono/
+data_*/
+
+# Blender backup files (Blender makes these when you save)
+*.blend1
+*.blend2
+*.blend@
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS junk
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings (may hold personal permissions)
+.claude/settings.local.json

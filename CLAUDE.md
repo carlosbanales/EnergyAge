@@ -1,0 +1,38 @@
+# Energy Age
+
+Isometric 2D base-building / RTS game about electricity. Godot 4.8, GDScript.
+Player builds solar panels, cables, energy stations (batteries), data centers, and
+machine shops, then trains robot units. See `README.md` for controls, power rules and unit costs.
+
+## Layout
+- `game/` Godot project (run `godot -e --path game` to edit, `godot --path game` to play)
+  - `main.gd` (~1600 lines) holds nearly all game logic; `main.tscn` is a minimal scene
+  - `assets/{buildings,units,cables,effects}` are the only art the game loads (`res://assets/...`)
+  - `.godot/` is generated, never edit or commit it
+- `art_source/` Blender sources (`*.blend`), render scripts (`walk_cycle.py`, `tank_sheets.py`, `tank_lib.py`)
+  - `previews/`, `renders/` reference images
+- Run Blender headless: `blender -b art_source/<x>.blend --python art_source/<script>.py`
+  (see header comments in each script for required env vars)
+
+## Conventions
+- Sprite ground points (pixel anchors) are listed in `README.md`. New sprites must match them.
+  Update that list when adding art.
+- Finished game sprites go in `game/assets/<category>/`; never leave PNGs in the project root.
+  Previews and big renders go in `art_source/previews/` or `renders/`.
+- After adding PNGs, Godot makes `.import` files; keep them alongside the images.
+- Power model: each cable tile drops voltage 5%; machines stop under 50%; repeaters regenerate
+  100%; networks are connected components (`recompute_power`, `solve_grid` in `main.gd`).
+- Game clock runs 120x for battery charging so players can watch it.
+- Keep README.md in sync when changing controls, costs, or power rules.
+
+## Working notes
+- Not a git repo yet. Before deleting or overwriting files, check they are really duplicates.
+- Blender is installed (`blender`), as is Godot 4.8 (`godot`).
+- The user is learning; when running a command, mention what it does if it is a useful one to know.
+
+## Planned ideas (not built yet)
+- Energy income from powered panels, unit training, combat, EMP blast.
+- Hacking mini-game: data center produces compute; breaching an enemy server opens an in-game
+  terminal with a fake filesystem (`ls`, `cd`, `cat`, `pwd`, `help`, later `grep`/`find`).
+  Beginner friendly, data-driven (JSON filesystems), flags reward gameplay (enemy locations,
+  disabling turrets, stolen energy). Goal: teach electricity, signal loss, and command-line basics.
