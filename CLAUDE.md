@@ -7,7 +7,7 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
 ## Layout
 - `game/` Godot project (run `godot -e --path game` to edit, `godot --path game` to play)
   - `main.gd` (~1600 lines) holds nearly all game logic; `main.tscn` is a minimal scene
-  - `assets/{buildings,units,cables,effects}` are the only art the game loads (`res://assets/...`)
+  - `assets/{buildings,units,cables,effects,resources}` are the only art the game loads (`res://assets/...`)
   - `.godot/` is generated, never edit or commit it
 - `art_source/` Blender sources (`*.blend`), render scripts (`walk_cycle.py`, `tank_sheets.py`, `tank_lib.py`)
   - `previews/`, `renders/` reference images
@@ -36,3 +36,9 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
   terminal with a fake filesystem (`ls`, `cd`, `cat`, `pwd`, `help`, later `grep`/`find`).
   Beginner friendly, data-driven (JSON filesystems), flags reward gameplay (enemy locations,
   disabling turrets, stolen energy). Goal: teach electricity, signal loss, and command-line basics.
+
+## Design decisions (from the user)
+- Workers (humans) build only: storage depot, house, farm, lumber hut, mining hut. Houses hold people and train new workers.
+- Power buildings (solar, cable, station, data center, repeater, machine shop, EMP) unlock only after a player delivers metal ore.
+- The machine shop makes robots and tech, paid with gathered resources (ore, food, wood) once enough are collected.
+- Cyborgs should be able to do everything humans do (build, gather) but faster, since they are half robot. Not built yet.

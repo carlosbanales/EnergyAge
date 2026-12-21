@@ -1,15 +1,23 @@
 # Renders walk-cycle sprite sheets from the .blend files in this folder.
-# Run inside Blender with UNIT set to "cyborg" or "robot_dog":
+# Run inside Blender with UNIT set to "cyborg", "robot_dog" or "human":
 #   UNIT="cyborg"; exec(open(r"...\art_source\walk_cycle.py").read())
+# or headless on Linux (the project folder is found from this script's location):
+#   UNIT=human blender -b --factory-startup --python art_source/walk_cycle.py
 # Sheet layout: 9 columns (standing, then 8 walk frames), 8 rows of directions:
 #   S, SE, E, NE, N, NW, W, SW (as seen on screen).
 import bpy, math, os, zlib, struct, numpy as np
 from mathutils import Matrix, Vector
 
-PROJECT = r"C:\Users\Administrator\Documents\EnergyAge"
+try:
+    PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+except NameError:  # run through exec() inside Blender's text editor
+    PROJECT = r"C:\Users\Administrator\Documents\EnergyAge"
+if "UNIT" not in globals():
+    UNIT = os.environ["UNIT"]
 BLEND, SCENE, ROOT = {
     "cyborg": ("cyborg.blend", "Cyborg_Sprite", "Cyborg_Root"),
     "robot_dog": ("robot_dog_v2.blend", "Dog_Sprite", "Dog_Root"),
+    "human": ("human.blend", "Human_Sprite", "Human_Root"),
 }[UNIT]
 
 with bpy.data.libraries.load(os.path.join(PROJECT, "art_source", BLEND), link=False) as (src, dst):
@@ -53,6 +61,26 @@ def pose_cyborg(p):
     return ["Boot_R", "Boot_L"]
 
 
+def pose_human(p):
+    for side, x, offset in (("R", -0.15, math.pi), ("L", 0.15, 0.0)):
+        swing = -math.radians(30) * math.sin(p + offset)
+        bend = math.radians(50) * max(0.0, math.cos(p + offset))
+        hip = turn((x, 0, 0.96), swing)
+        apply("Thigh_" + side, hip)
+        apply("Knee_" + side, hip)
+        knee = hip @ turn((x, 0, 0.62), bend)
+        apply("Shin_" + side, knee)
+        apply("Boot_" + side, knee)
+        # arms swing against the leg on the same side, with the elbow bending a little
+        ax = 0.37 if side == "L" else -0.37
+        arm = turn((ax, 0, 1.6), math.radians(26) * math.sin(p + offset))
+        apply("UpperArm_" + side, arm)
+        elbow = arm @ turn((ax, 0, 1.32), -math.radians(20) * (1.0 + math.sin(p + offset)) / 2.0)
+        apply("Forearm_" + side, elbow)
+        apply("Hand_" + side, elbow)
+    return ["Boot_R", "Boot_L"]
+
+
 def pose_dog(p):
     paws = []
     for s in (-1, 1):
@@ -76,8 +104,8 @@ def lowest(names):
     return min((objs[n].matrix_world @ Vector(c)).z for n in names for c in objs[n].bound_box)
 
 
-pose = pose_cyborg if UNIT == "cyborg" else pose_dog
-feet = ["Boot_R", "Boot_L"] if UNIT == "cyborg" else [f"Dog_Paw{t}{s}" for t in "FB" for s in (-1, 1)]
+pose = {"cyborg": pose_cyborg, "human": pose_human}.get(UNIT, pose_dog)
+feet = ["Boot_R", "Boot_L"] if UNIT in ("cyborg", "human") else [f"Dog_Paw{t}{s}" for t in "FB" for s in (-1, 1)]
 root.location.z = 0
 ground = lowest(feet)
 
@@ -98,7 +126,7 @@ def render_sprite():
     rgb = d[..., :3] / np.maximum(al[..., None], 1e-6)
     solid = al > 0.45
     rgb = (rgb - 0.5) * 1.12 + 0.52
-    if UNIT != "cyborg":
+    if UNIT not in ("cyborg", "human"):
         lum = rgb.mean(axis=-1, keepdims=True)
         rgb = lum + (rgb - lum) * 1.15
     rgb = np.round(np.clip(rgb, 0, 1) * 15) / 15

@@ -2,19 +2,109 @@ extends Node2D
 ## Energy Age: a map with all the units and buildings. Select and move units,
 ## place solar panels, cables, buildings and EMP bombs.
 
-const MAP_MIN := -60
-const MAP_SIZE := 120
+const MAP_MIN := -120
+const MAP_SIZE := 240
 const PAN_SPEED := 500.0
 const WALK_FPS := 12.0
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
 const FUSE_TIME := 1.5      # seconds before a placed EMP goes off
 const RING_TIME := 0.11     # seconds per EMP ring
-const DEMO_BOMB_CELL := Vector2i(-2, -6)
 const UNIT_GAP := 30.0      # ground units keep at least this far apart (iso-corrected pixels)
 const MINIMAP_SIZE := Vector2(240, 120)
 const PROJECTILE_SPEED := 320.0
 const SHOP_UNITS := ["cyborg", "dog", "tank", "drone1", "drone2", "drone3"]
 const QUEUE_MAX := 5
+
+# Biomes: big regions of the map with their own ground colour (two checker shades).
+# The start is always meadow. Noise decides the rest (see biome_at).
+const BIOMES := {
+	"meadow": {"name": "Meadow", "ground": [Color("5c7344"), Color("586f41")], "mini": Color("4a5e38")},
+	"dirt": {"name": "Bare dirt", "ground": [Color("7b5d3c"), Color("745637")], "mini": Color("684c30")},
+}
+const BIOME_SCALE := 0.012        # smaller = bigger regions
+const BIOME_DIRT_ABOVE := 0.12    # noise value (-1..1) above which the ground turns to bare dirt
+const BIOME_START_RADIUS := 55.0  # the area around each start leans meadow
+const BIOME_SEED := 77
+
+# Water is terrain, like Age of Empires: lakes are drawn into the ground, light and shallow at
+# the edge, darker toward the middle, with a sandy shore. Units and buildings cannot enter it.
+# Each lake holds LITRES_PER_TILE for every tile of water, so big lakes hold much more.
+const LITRES_PER_TILE := 10
+const LAKE_SEED := 4242
+const LAKE_CLEAR := 14.0          # no water this close to the start
+const LAKE_GAP := 3               # tiles of land kept between two lakes
+const LAKE_WOBBLE := 0.35         # how ragged the shoreline is
+
+# Players: each one gets a region of the map, split from the others by a wide strait of water
+# (no walking, building or shooting across until bridges and boats exist). Region borders are the
+# lines halfway between neighbouring start points (a Voronoi diagram), so any player count works.
+# Economy. Workers gather wood and water and carry it to a town center or depot.
+const RESOURCES := {
+	"wood": {"name": "Wood", "color": Color("c98a4b")},
+	"water": {"name": "Water", "color": Color("4aa8ff")},
+	"food": {"name": "Food", "color": Color("e8d04a")},
+	"ore": {"name": "Ore", "color": Color("b8c4d8")},
+}
+const START_STOCK := {"wood": 300, "water": 100, "food": 150, "ore": 0}
+const CARRY_MAX := 10.0                      # what one worker carries before walking back
+const GATHER_RATE := {"wood": 1.5, "water": 2.5, "food": 1.2, "ore": 1.0}   # units per second
+const HUT_BOOST := 1.5                       # a lumber or mining hut speeds up gathering nearby
+const HUT_RANGE := 450.0                     # ... within this many pixels (about 10 tiles)
+const EXTRA_COSTS := {"cable": {"ore": 1}, "emp": {"ore": 40}}   # things that are not in BUILDINGS
+const LOCKED_KINDS := ["cable", "emp"]       # besides BUILDINGS entries with "needs_ore"
+# What workers can build. The first five are always open; the rest unlock once you have delivered some ore.
+# Hotkeys are 1-9, then 0.
+const WORK_FPS := 9.0                 # swings per second x 8 frames
+const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 hut takes 6 s)
+const BUILD_MENU := ["depot", "house", "farm", "lumber", "mine", "solar", "cable", "station", "data", "repeater", "shop", "emp"]
+const BUILD_NAMES := {"solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
+	"repeater": "Repeater", "shop": "Machine shop", "town": "Town center", "depot": "Storage depot",
+	"house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut"}
+const BUILD_ICONS := {"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
+	"station": "res://assets/buildings/energy_station_128.png", "data": "res://assets/buildings/data_center_128.png",
+	"emp": "res://assets/buildings/emp_bomb_64.png", "repeater": "res://assets/buildings/repeater_64.png",
+	"shop": "res://assets/buildings/machine_shop_128.png", "town": "res://assets/buildings/town_center_192.png",
+	"depot": "res://assets/buildings/depot_128.png", "house": "res://assets/buildings/house_128.png",
+	"farm": "res://assets/buildings/farm_128.png", "lumber": "res://assets/buildings/lumber_hut_128.png",
+	"mine": "res://assets/buildings/mining_hut_128.png"}
+
+const MAX_PLAYERS := 8
+const CHANNEL_HALF := 6.5         # half the width of a strait, in tiles. Tank range is about 5 tiles.
+const RIVER_WANDER := 18.0        # how far (tiles) the straits bend away from a straight line (for 2 players)
+const RIVER_FREQ := 0.014         # smaller = longer, lazier bends
+const CHANNEL_VARY := 1.2         # the strait gets wider and narrower along its length
+const RING_SMALL := 62.0          # start points sit on a ring this far from the centre (up to 4 players)
+const RING_LARGE := 74.0          # ... and this far for 5 or more
+const START_WORKERS := [Vector2i(0, 0), Vector2i(-2, 0), Vector2i(0, -2), Vector2i(-2, -2)]
+const PLAYER_COLORS := [Color("4fd0ff"), Color("ff5a4f"), Color("ffd03a"), Color("5fe36a"), Color("c070ff"), Color("ff9a3a"), Color("f070c0"), Color("e8e8e8")]
+# radius range in tiles; "count" is for the whole map and is shared out evenly between the players' regions
+const LAKES := [
+	{"name": "Great lake", "count": 3, "rmin": 17.0, "rmax": 24.0},
+	{"name": "Lake", "count": 9, "rmin": 7.0, "rmax": 12.0},
+	{"name": "Pond", "count": 16, "rmin": 3.0, "rmax": 5.0},
+]
+const SHALLOW_COLORS := [
+	[Color("6cc3cc"), Color("64bcc6")],   # depth 1: the shallows, next to the shore
+	[Color("48a2d2"), Color("449bcb")],
+	[Color("3282c4"), Color("2f7cbe")],
+	[Color("2569ad"), Color("2264a6")],
+	[Color("1d5896"), Color("1b5290")],   # the deep middle
+]
+const SAND_COLORS := [Color("cdb98a"), Color("c5b182")]
+
+# Other resource deposits (sprites) scattered on the map. They block building and walking.
+# size = tiles per side, gap = free tiles kept around each one, resource/amount = what a
+# worker can take from it, biomes = where it may appear (default: anywhere),
+# groves = clumps (each has "per" deposits within "radius" tiles), count = loners dropped anywhere.
+const DEPOSITS := {
+	"water": {"name": "Water", "resource": "Water", "key": "water", "unit": "L", "color": Color("2f7cc4")},   # terrain, see make_lakes
+	"farm": {"name": "Farm", "resource": "Food", "key": "food", "unit": "", "color": Color("d8c24a")},   # made by workers, see _place_farm
+	"ore": {"name": "Ore vein", "resource": "Ore", "key": "ore", "unit": "", "amount": 150, "size": 1, "anchor": Vector2(32, 53), "gap": 0, "clear": 10.0, "count": 14, "groves": 10, "per": 6, "radius": 3.5, "color": Color("b8c4d8"),
+		"textures": ["res://assets/resources/ore_1_64.png", "res://assets/resources/ore_2_64.png", "res://assets/resources/ore_3_64.png"]},
+	"tree": {"name": "Tree", "resource": "Wood", "key": "wood", "unit": "", "amount": 30, "size": 1, "anchor": Vector2(32, 53), "gap": 0, "clear": 8.0, "count": 100, "groves": 55, "per": 16, "radius": 6.0, "color": Color("1f6b2a"), "biomes": ["meadow"],
+		"textures": ["res://assets/resources/tree_1_64.png", "res://assets/resources/tree_2_64.png", "res://assets/resources/tree_3_64.png"]},
+}
+const DEPOSIT_SEED := 20261219
 
 # Power. Watts are real; the battery clock runs fast so you can watch it fill.
 const LOSS_PER_TILE := 0.05   # each cable tile drops the voltage by this much
@@ -33,25 +123,33 @@ const SIDES := {
 
 # anchor = the pixel in the image that sits on the ground point
 const BUILDINGS := {
-	"solar": {"texture": "res://assets/buildings/solar_panel_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 80, "gen": 300.0},
-	"station": {"texture": "res://assets/buildings/energy_station_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "battery_wh": 10000.0, "max_w": 2000.0},
-	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 800.0},
-	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0},
-	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true},
+	"solar": {"texture": "res://assets/buildings/solar_panel_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 80, "gen": 300.0, "cost": {"wood": 20, "ore": 20}, "needs_ore": true},
+	"station": {"texture": "res://assets/buildings/energy_station_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "battery_wh": 10000.0, "max_w": 2000.0, "cost": {"wood": 40, "ore": 60}, "needs_ore": true},
+	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 800.0, "cost": {"wood": 60, "ore": 80}, "needs_ore": true},
+	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "ore": 60}, "needs_ore": true},
+	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"ore": 25}, "needs_ore": true},
+	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human"], "pop": 6},
+	"depot": {"texture": "res://assets/buildings/depot_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 200, "cost": {"wood": 60}, "dropoff": true},
+	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human"], "pop": 4},
+	"farm": {"texture": "res://assets/buildings/farm_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
+	"lumber": {"texture": "res://assets/buildings/lumber_hut_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "dropoff": true, "accepts": ["wood"], "boost": "wood"},
+	"mine": {"texture": "res://assets/buildings/mining_hut_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 180, "cost": {"wood": 60}, "dropoff": true, "accepts": ["ore"], "boost": "ore"},
 }
 const CABLE_ANCHOR := Vector2(32, 40)
 
 # walks = has an 8-direction walk sheet; flies = ignores buildings
 const UNITS := {
-	"cyborg": {"name": "Cyborg", "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
-	"dog": {"name": "Robot dog", "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
-	"tank": {"name": "Tank", "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
+	"human": {"name": "Worker", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
+		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 55.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
+	"cyborg": {"name": "Cyborg", "cost_res": {"ore": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
+	"dog": {"name": "Robot dog", "cost_res": {"ore": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
+	"tank": {"name": "Tank", "cost_res": {"ore": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
 		"turret": {"texture": "res://assets/units/tank_turret_sheet.png", "anchor": Vector2(80, 91)}, "turn_speed": 7.0,
 		"muzzles": [Vector2(0.0, 0.9), Vector2(20.7, -1.2), Vector2(38.2, -7.1), Vector2(50.0, -15.8), Vector2(54.1, -26.2), Vector2(50.0, -36.5), Vector2(38.2, -45.3), Vector2(20.7, -51.1), Vector2(-0.0, -53.2), Vector2(-20.7, -51.1), Vector2(-38.2, -45.3), Vector2(-50.0, -36.5), Vector2(-54.1, -26.2), Vector2(-50.0, -15.8), Vector2(-38.2, -7.1), Vector2(-20.7, -1.2)],
 		 "shadow": "res://assets/units/tank_shadow_96.png", "hp": 300, "damage": 25, "range": 220.0, "cooldown": 1.4},
-	"drone1": {"name": "Drone Mk I", "icon": "res://assets/units/drone_level1_64.png", "cost": 400.0, "build_time": 8.0, "texture": "res://assets/units/drone_level1_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 60, "damage": 5, "range": 140.0, "cooldown": 0.5},
-	"drone2": {"name": "Drone Mk II", "icon": "res://assets/units/drone_level2_64.png", "cost": 700.0, "build_time": 12.0, "texture": "res://assets/units/drone_level2_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 80, "damage": 8, "range": 140.0, "cooldown": 0.5},
-	"drone3": {"name": "Drone Mk III", "icon": "res://assets/units/drone_level3_64.png", "cost": 1000.0, "build_time": 16.0, "texture": "res://assets/units/drone_level3_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 100, "damage": 12, "range": 140.0, "cooldown": 0.5},
+	"drone1": {"name": "Drone Mk I", "cost_res": {"ore": 40, "wood": 20}, "icon": "res://assets/units/drone_level1_64.png", "cost": 400.0, "build_time": 8.0, "texture": "res://assets/units/drone_level1_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 60, "damage": 5, "range": 140.0, "cooldown": 0.5},
+	"drone2": {"name": "Drone Mk II", "cost_res": {"ore": 70, "wood": 30}, "icon": "res://assets/units/drone_level2_64.png", "cost": 700.0, "build_time": 12.0, "texture": "res://assets/units/drone_level2_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 80, "damage": 8, "range": 140.0, "cooldown": 0.5},
+	"drone3": {"name": "Drone Mk III", "cost_res": {"ore": 110, "wood": 40}, "icon": "res://assets/units/drone_level3_64.png", "cost": 1000.0, "build_time": 16.0, "texture": "res://assets/units/drone_level3_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 100, "damage": 12, "range": 140.0, "cooldown": 0.5},
 }
 
 
@@ -90,6 +188,20 @@ class HealthBar extends Node2D:
 		draw_rect(fill, Color.RED.lerp(Color.LIME, ratio))
 
 
+# The bar over a building while workers are putting it up.
+class ConstructionBar extends Node2D:
+	var width := 40.0
+	var ratio := 0.0:
+		set(value):
+			ratio = value
+			queue_redraw()
+
+	func _draw() -> void:
+		var back := Rect2(-width / 2.0, 0.0, width, 6.0)
+		draw_rect(back, Color(0, 0, 0, 0.85))
+		draw_rect(Rect2(back.position + Vector2(1, 1), Vector2((width - 2.0) * ratio, 4.0)), Color("ffb02e"))
+
+
 class Unit:
 	var info: Dictionary
 	var node: Node2D          # sits on the ground point
@@ -100,6 +212,16 @@ class Unit:
 	var walk_time := 0.0
 	var goal := Vector2i.ZERO # where the last order was heading
 	var blocked := 0.0        # seconds spent stuck behind another unit
+	var player := 0           # which player owns it (0 = you)
+	var gather_state := ""    # "", "go" (walking to a deposit), "work", "back" (walking to drop off)
+	var gather_kind := ""     # "wood" or "water"
+	var gather_cell := Vector2i.ZERO
+	var gather_tries := 0
+	var carry := 0.0
+	var carry_kind := ""
+	var drop_target = null    # the building it is walking to
+	var work_tool := ""       # which work sheet is showing ("" = the normal walk sheet)
+	var build_site = null     # the construction site it is working on (gather_state "bgo" or "build")
 	var hp := 100.0
 	var max_hp := 100.0
 	var dead := false
@@ -117,13 +239,43 @@ var selection: Array[Unit] = []
 var dragging := false       # left button is down in select mode
 var drag_start := Vector2.ZERO         # world position where the drag began
 var drag_start_screen := Vector2.ZERO  # same, in window pixels
+var sites := {}     # cell -> construction site dictionary (one shared per site, for each cell it covers)
 var occupied := {}  # cell -> building Sprite2D (every cell it covers)
+var deposits := {}  # cell -> {"kind", "amount", "max"} for every cell a deposit covers (one shared dictionary per deposit)
+var biome_noise := FastNoiseLite.new()
+var water_depth := {}   # cell -> 1 (shallows) .. n (deep) for every water tile
+var player_count := 1
+var stock: Array[Dictionary] = []      # resources per player
+var ore_unlocked: Array[bool] = []     # per player: has delivered ore, so the power and machine buildings are open
+var building_cells := {}               # building Sprite2D -> Array of the cells it covers
+var town_queue := {}                   # town center Sprite2D -> Array of {kind, progress}
+var selected_building: Sprite2D = null
+var command_panel: PanelContainer
+var panel_title: Label
+var panel_detail: Label
+var panel_buttons: GridContainer
+var panel_build_buttons := {}
+var panel_train_buttons := {}
+var panel_cancel: Button = null
+var panel_key := ""
+var panel_hover := ""
+var panel_timer := 0.0
+var res_label: Label
+var notice: Label
+var notice_timer := 0.0
+var river_wander := RIVER_WANDER   # shrinks as more players squeeze into the map
+var starts: Array[Vector2i] = []   # one start cell per player; player 0 is you
+var game_started := false
+var ground_node: Node2D
+var start_menu: PanelContainer
+var lake_noise := FastNoiseLite.new()
+var river_noise := FastNoiseLite.new()
+var mini_biome_cache: Array = []   # [polygon, colour] blocks for the minimap, built on first draw
 var cables := {}    # cell -> cable Sprite2D
 var bombs: Array[Dictionary] = []   # {sprite, time}
 var blasts: Array[Dictionary] = []  # {position, time, count, rings}
 var mode := "select"
 var emp_level := 1
-var demo_timer := 1.0
 var clock := 0.0
 var last_cable_cell := Vector2i.ZERO
 var grid := AStarGrid2D.new()
@@ -159,13 +311,19 @@ var menu_timer := 0.0
 
 
 func _ready() -> void:
+	biome_noise.seed = BIOME_SEED
+	biome_noise.frequency = BIOME_SCALE
+	lake_noise.seed = LAKE_SEED
+	river_noise.seed = LAKE_SEED + 5
+	river_noise.frequency = RIVER_FREQ
+	river_noise.fractal_octaves = 2
+	lake_noise.frequency = 0.09
 	grid.region = Rect2i(MAP_MIN, MAP_MIN, MAP_SIZE, MAP_SIZE)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 
-	var ground := Node2D.new()
-	ground.draw.connect(_draw_ground.bind(ground))
-	add_child(ground)
+	ground_node = Node2D.new()   # added to the scene in start_game, once the map exists
+	ground_node.draw.connect(_draw_ground.bind(ground_node))
 	cable_layer = _add_layer()
 	wave_layer = _add_layer()
 	overlay = _add_layer()
@@ -225,28 +383,294 @@ func _ready() -> void:
 	minimap.draw.connect(_draw_minimap)
 	minimap.gui_input.connect(_minimap_input)
 	ui.add_child(minimap)
+	minimap.visible = false
+	res_label = Label.new()
+	res_label.anchor_left = 1.0
+	res_label.anchor_right = 1.0
+	res_label.offset_left = -560
+	res_label.offset_right = -12
+	res_label.offset_top = 6
+	res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	res_label.add_theme_font_size_override("font_size", 20)
+	res_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	res_label.add_theme_constant_override("outline_size", 6)
+	ui.add_child(res_label)
+	notice = Label.new()
+	notice.visible = false
+	notice.anchor_left = 0.5
+	notice.anchor_right = 0.5
+	notice.offset_left = -320
+	notice.offset_right = 320
+	notice.offset_top = 150
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.add_theme_font_size_override("font_size", 20)
+	notice.add_theme_color_override("font_color", Color("ff8a6a"))
+	notice.add_theme_color_override("font_outline_color", Color.BLACK)
+	notice.add_theme_constant_override("outline_size", 6)
+	ui.add_child(notice)
+	_build_command_panel(ui)
 	set_mode("select")
-	_build_starting_map()
+	_build_start_menu(ui)
 
 
-func _build_starting_map() -> void:
-	place("station", Vector2i(3, -2))
-	battery[occupied[Vector2i(3, -2)]] = 4000.0  # starts part charged
-	place("data", Vector2i(-3, 3))
-	for a in range(2, 5):
-		for b in range(2, 4):
-			place("solar", Vector2i(a, b))
-	place("cable", Vector2i(2, 1))
-	drag_cable(Vector2i(2, 1), Vector2i(2, -1))
-	drag_cable(Vector2i(2, 1), Vector2i(-2, 1))
-	drag_cable(Vector2i(-2, 1), Vector2i(-2, 2))
+func biome_at(cell: Vector2i) -> String:
+	var v := biome_noise.get_noise_2d(cell.x, cell.y)
+	v -= clampf(1.0 - start_distance(cell) / BIOME_START_RADIUS, 0.0, 1.0) * 1.2
+	return "dirt" if v > BIOME_DIRT_ABOVE else "meadow"
 
-	spawn("cyborg", [Vector2i(-2, 0), Vector2i(0, -2), Vector2i(-2, -4), Vector2i(-4, -2)])
-	spawn("dog", [Vector2i(-5, 2), Vector2i(-5, -1), Vector2i(-7, -1), Vector2i(-7, 2)])
-	spawn("tank", [Vector2i(0, -6), Vector2i(3, -3)])
-	spawn("drone1", [Vector2i(-2, 3), Vector2i(-4, 1)])
-	spawn("drone2", [Vector2i(0, -5), Vector2i(-2, -5)])
-	spawn("drone3", [Vector2i(4, -5), Vector2i(5, -3)])
+
+func start_distance(cell: Vector2i) -> float:
+	var best := INF
+	for st in starts:
+		best = minf(best, Vector2(cell).distance_to(Vector2(st)))
+	return best
+
+
+# A cell pushed sideways by slow noise. Regions and straits are worked out on these bent
+# positions, which is what makes the borders curve like rivers instead of running straight.
+func warp(a: float, b: float) -> Vector2:
+	return Vector2(a + river_noise.get_noise_2d(a, b) * river_wander, b + river_noise.get_noise_2d(a + 300.0, b + 300.0) * river_wander)
+
+
+# Which player's region a cell is in (the nearest start point, measured on the bent map).
+func region_of(cell: Vector2i) -> int:
+	var p := warp(cell.x, cell.y)
+	var best := 0
+	var best_d := INF
+	for i in starts.size():
+		var d := p.distance_squared_to(Vector2(starts[i]))
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+func make_starts(count: int) -> void:
+	starts.clear()
+	river_wander = RIVER_WANDER if count <= 2 else (RIVER_WANDER * 0.75 if count <= 4 else RIVER_WANDER * 0.5)
+	if count <= 1:
+		starts.append(Vector2i(0, 0))
+		return
+	var ring := RING_SMALL if count <= 4 else RING_LARGE
+	for i in count:
+		var angle := -PI / 4.0 + TAU * i / count
+		starts.append(Vector2i((Vector2.from_angle(angle) * ring).round()))
+
+
+# The straits between regions: water wherever a tile is close to the halfway line between its two
+# nearest start points. That line closes up all the way round each region, so they are islands.
+func make_channels() -> void:
+	if starts.size() < 2:
+		return
+	var cells: Array[Vector2i] = []
+	for a in range(MAP_MIN, MAP_MIN + MAP_SIZE):
+		for b in range(MAP_MIN, MAP_MIN + MAP_SIZE):
+			var p := warp(a, b)
+			var d1 := INF
+			var d2 := INF
+			var s1 := Vector2.ZERO
+			var s2 := Vector2.ZERO
+			for st in starts:
+				var d := p.distance_to(Vector2(st))
+				if d < d1:
+					d2 = d1
+					s2 = s1
+					d1 = d
+					s1 = Vector2(st)
+				elif d < d2:
+					d2 = d
+					s2 = Vector2(st)
+			var border := (d2 * d2 - d1 * d1) / (2.0 * s1.distance_to(s2))   # distance to the halfway line
+			var half := CHANNEL_HALF + lake_noise.get_noise_2d(a, b) * CHANNEL_VARY + lake_noise.get_noise_2d(a + 500, b + 500) * 0.8
+			if border < half:
+				cells.append(Vector2i(a, b))
+	var data := {"kind": "water", "name": "Strait", "amount": cells.size() * LITRES_PER_TILE, "max": cells.size() * LITRES_PER_TILE}
+	for c in cells:
+		deposits[c] = data
+		grid.set_point_solid(c, true)
+	_measure_depth(cells)
+
+
+func _scatter_deposits() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = DEPOSIT_SEED
+	make_lakes(rng)
+	var regions := starts.size()
+	for kind in DEPOSITS:
+		var info: Dictionary = DEPOSITS[kind]
+		if not info.has("textures"):
+			continue
+		# every region gets the same share, so no player starts with more wood than the others
+		for region in regions:
+			var groves := 0
+			var grove_tries := 0
+			while groves < roundi(float(info.get("groves", 0)) / regions) and grove_tries < 600:
+				grove_tries += 1
+				var center := Vector2(rng.randi_range(MAP_MIN + 8, MAP_MIN + MAP_SIZE - 9), rng.randi_range(MAP_MIN + 8, MAP_MIN + MAP_SIZE - 9))
+				var center_cell := Vector2i(center.round())
+				if region_of(center_cell) != region or not _biome_allows(info, center_cell):
+					continue
+				groves += 1
+				for k in int(info.per):
+					var spot: Vector2 = center + Vector2.from_angle(rng.randf() * TAU) * float(info.radius) * sqrt(rng.randf())
+					_try_deposit(kind, Vector2i(spot.round()), rng)
+			var placed := 0
+			var tries := 0
+			while placed < roundi(float(info.count) / regions) and tries < 4000:
+				tries += 1
+				var cell := Vector2i(rng.randi_range(MAP_MIN + 2, MAP_MIN + MAP_SIZE - 6), rng.randi_range(MAP_MIN + 2, MAP_MIN + MAP_SIZE - 6))
+				if region_of(cell) == region and _try_deposit(kind, cell, rng):
+					placed += 1
+
+
+func make_lakes(rng: RandomNumberGenerator) -> void:
+	var regions := starts.size()
+	for region in regions:
+		for kind in LAKES:
+			var made := 0
+			var tries := 0
+			while made < roundi(float(kind.count) / regions) and tries < 300:
+				tries += 1
+				var radius: float = rng.randf_range(kind.rmin, kind.rmax)
+				var rx := radius
+				var ry := radius * rng.randf_range(0.6, 1.0)
+				var angle := rng.randf() * PI
+				var margin := int(radius * 1.5) + 3
+				var center := Vector2i(rng.randi_range(MAP_MIN + margin, MAP_MIN + MAP_SIZE - margin), rng.randi_range(MAP_MIN + margin, MAP_MIN + MAP_SIZE - margin))
+				if region_of(center) != region:
+					continue
+				var cells: Array[Vector2i] = []
+				var reach := int(radius * 1.4) + 1
+				for dx in range(-reach, reach + 1):
+					for dy in range(-reach, reach + 1):
+						var off := Vector2(dx, dy).rotated(-angle)
+						var cell := center + Vector2i(dx, dy)
+						var edge := Vector2(off.x / rx, off.y / ry).length() + lake_noise.get_noise_2d(cell.x, cell.y) * LAKE_WOBBLE
+						if edge < 1.0:
+							cells.append(cell)
+				if cells.size() < 6 or _lake_blocked(cells):
+					continue
+				var data := {"kind": "water", "name": kind.name, "amount": cells.size() * LITRES_PER_TILE, "max": cells.size() * LITRES_PER_TILE}
+				for c in cells:
+					deposits[c] = data
+					grid.set_point_solid(c, true)
+				_measure_depth(cells)
+				made += 1
+
+
+# True if a candidate lake touches the map edge, the start area or another lake.
+func _lake_blocked(cells: Array[Vector2i]) -> bool:
+	for c in cells:
+		if not grid.region.grow(-2).has_point(c) or start_distance(c) < LAKE_CLEAR:
+			return true
+		for dx in range(-LAKE_GAP, LAKE_GAP + 1):
+			for dy in range(-LAKE_GAP, LAKE_GAP + 1):
+				if deposits.has(c + Vector2i(dx, dy)):
+					return true
+	return false
+
+
+# Depth 1 = a water tile touching land; each step inwards adds one.
+func _measure_depth(cells: Array[Vector2i]) -> void:
+	var inside := {}
+	for c in cells:
+		inside[c] = true
+	var frontier: Array[Vector2i] = []
+	for c in cells:
+		for n in NEIGHBORS:
+			if not inside.has(c + n):
+				water_depth[c] = 1
+				frontier.append(c)
+				break
+	while not frontier.is_empty():
+		var next: Array[Vector2i] = []
+		for c in frontier:
+			for n in NEIGHBORS:
+				var o: Vector2i = c + n
+				if inside.has(o) and not water_depth.has(o):
+					water_depth[o] = water_depth[c] + 1
+					next.append(o)
+		frontier = next
+
+
+func is_water(cell: Vector2i) -> bool:
+	return water_depth.has(cell)
+
+
+func _biome_allows(info: Dictionary, cell: Vector2i) -> bool:
+	return not info.has("biomes") or info.biomes.has(biome_at(cell))
+
+
+func _try_deposit(kind: String, cell: Vector2i, rng: RandomNumberGenerator) -> bool:
+	var info: Dictionary = DEPOSITS[kind]
+	if start_distance(cell) < info.clear or not _biome_allows(info, cell):
+		return false
+	for c in footprint(cell - Vector2i(info.gap, info.gap), info.size + 2 * info.gap):
+		if not in_map(c) or deposits.has(c) or occupied.has(c):
+			return false
+	var texture: String = info.textures[rng.randi_range(0, info.textures.size() - 1)]
+	var sprite := _make_sprite(load(texture), info.anchor)
+	var shift: float = (info.size - 1) / 2.0
+	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
+	object_layer.add_child(sprite)
+	var data := {"kind": kind, "amount": info.amount, "max": info.amount, "sprite": sprite}   # shared by every cell of this deposit
+	for c in footprint(cell, info.size):
+		deposits[c] = data
+		grid.set_point_solid(c, true)
+	return true
+
+
+func _build_start_menu(ui: CanvasLayer) -> void:
+	start_menu = PanelContainer.new()
+	start_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	start_menu.add_child(box)
+	var title := Label.new()
+	title.text = "Energy Age\nHow many players?  (you plus AI or other humans)\nEach one gets a region cut off by water."
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	for n in range(1, MAX_PLAYERS + 1):
+		var button := Button.new()
+		button.text = str(n)
+		button.custom_minimum_size = Vector2(44, 44)
+		button.pressed.connect(start_game.bind(n))
+		row.add_child(button)
+	var hint := Label.new()
+	hint.text = "1 = sandbox, no water borders"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(hint)
+	ui.add_child(start_menu)
+
+
+func start_game(count: int) -> void:
+	player_count = count
+	make_starts(count)
+	add_child(ground_node)
+	move_child(ground_node, 0)
+	make_channels()
+	_scatter_deposits()
+	stock.clear()
+	ore_unlocked.clear()
+	for p in starts.size():
+		stock.append(START_STOCK.duplicate())
+		ore_unlocked.append(false)
+	# everyone starts with a town center and a few human workers, and builds the rest
+	for p in starts.size():
+		for offset in [Vector2i(2, 2), Vector2i(-5, 2), Vector2i(2, -5), Vector2i(-5, -5), Vector2i(5, 0), Vector2i(0, 5)]:
+			if place("town", starts[p] + offset, p, true):
+				break
+		for offset in START_WORKERS:
+			var unit := spawn("human", [starts[p] + offset])
+			unit.player = p
+	camera.position = cell_to_world(Vector2(starts[0]))
+	mini_biome_cache.clear()
+	minimap.visible = true
+	start_menu.queue_free()
+	game_started = true
 
 
 func _add_layer() -> Node2D:
@@ -309,11 +733,11 @@ func build_cell(point: Vector2, size: int) -> Vector2i:
 
 func can_place(kind: String, cell: Vector2i) -> bool:
 	if kind == "cable":
-		return in_map(cell) and not occupied.has(cell) and not cables.has(cell)
+		return in_map(cell) and not occupied.has(cell) and not cables.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	if kind == "emp":
-		return in_map(cell) and not occupied.has(cell)
+		return in_map(cell) and not occupied.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	for c in footprint(cell, BUILDINGS[kind].size):
-		if not in_map(c) or occupied.has(c) or cables.has(c):
+		if not in_map(c) or occupied.has(c) or cables.has(c) or deposits.has(c) or sites.has(c):
 			return false
 		for unit in units:
 			if not unit.info.get("flies", false) and world_to_cell(unit.node.position) == c:
@@ -321,11 +745,25 @@ func can_place(kind: String, cell: Vector2i) -> bool:
 	return true
 
 
-func place(kind: String, cell: Vector2i) -> bool:
+func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 	if not can_place(kind, cell):
 		return false
+	if not free and is_locked(player, kind):
+		show_notice("%s is locked: deliver some ore first (build a mining hut)" % BUILD_NAMES[kind])
+		return false
+	if not free:
+		var cost := cost_of(kind)
+		if not pay(player, cost):
+			show_notice("Not enough resources: %s needs %s" % [BUILD_NAMES[kind], cost_text(cost)])
+			return false
 	if kind == "emp":
 		arm_bomb(cell)
+		return true
+	if not free and BUILDINGS.has(kind):   # workers have to walk over and build it
+		_start_site(kind, cell, player)
+		return true
+	if BUILDINGS.has(kind) and BUILDINGS[kind].get("farm", false):
+		_place_farm(kind, cell, player)
 		return true
 	if kind == "cable":
 		var cable := _make_sprite(null, CABLE_ANCHOR)
@@ -343,7 +781,8 @@ func place(kind: String, cell: Vector2i) -> bool:
 		bar.position = Vector2(0, -top - 5)
 		bar.width = 40.0 if info.size > 1 else 24.0
 		building.add_child(bar)
-		building_hp[building] = {"hp": float(info.hp), "max": float(info.hp), "bar": bar, "aim": info.anchor.y * 0.4, "kind": kind}
+		building_hp[building] = {"hp": float(info.hp), "max": float(info.hp), "bar": bar, "aim": info.anchor.y * 0.4, "kind": kind, "player": player}
+		building_cells[building] = footprint(cell, info.size)
 		if info.has("load") or info.has("battery_wh"):
 			var light := StatusLight.new()
 			light.position = Vector2(0, -top - 13)
@@ -362,7 +801,160 @@ func place(kind: String, cell: Vector2i) -> bool:
 	return true
 
 
+# --- construction ----------------------------------------------------------
+
+func _start_site(kind: String, cell: Vector2i, player: int) -> void:
+	var info: Dictionary = BUILDINGS[kind]
+	var sprite := _make_sprite(load(info.texture), info.anchor)
+	var shift: float = (info.size - 1) / 2.0
+	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
+	sprite.modulate = Color(1, 1, 1, 0.35)
+	object_layer.add_child(sprite)
+	var top: float = info.anchor.y - sprite_top(info.texture)
+	var bar := ConstructionBar.new()
+	bar.position = Vector2(0, -top - 8)
+	bar.width = 48.0 if info.size > 1 else 30.0
+	sprite.add_child(bar)
+	var cells := footprint(cell, info.size)
+	var site := {"kind": kind, "cell": cell, "player": player, "progress": 0.0, "time": BUILD_SECONDS_PER_SIZE * info.size,
+		"sprite": sprite, "bar": bar, "cells": cells, "size": info.size, "done": false}
+	for c in cells:
+		sites[c] = site
+		grid.set_point_solid(c, true)
+	for unit in units:   # old routes may now be blocked
+		if not unit.info.get("flies", false):
+			unit.path.clear()
+	if player == 0:
+		for unit in selected_workers():
+			order_build(unit, site)
+
+
+func order_build(unit: Unit, site: Dictionary) -> void:
+	unit.target = null
+	unit.gather_kind = ""
+	unit.build_site = site
+	unit.gather_tries = 0
+	unit.gather_state = "bgo"
+	if not _beside_site(unit, site) and not _approach_site(unit, site):
+		unit.gather_state = ""
+		unit.build_site = null
+
+
+func _beside_site(unit: Unit, site: Dictionary) -> bool:
+	var here := world_to_cell(unit.node.position)
+	var lo: Vector2i = site.cell
+	var hi: Vector2i = lo + Vector2i(site.size - 1, site.size - 1)
+	var dx := maxi(maxi(lo.x - here.x, here.x - hi.x), 0)
+	var dy := maxi(maxi(lo.y - here.y, here.y - hi.y), 0)
+	return maxi(dx, dy) <= 1
+
+
+# Walk to a free cell touching the site.
+func _approach_site(unit: Unit, site: Dictionary) -> bool:
+	var here := world_to_cell(unit.node.position)
+	var cands: Array[Vector2i] = []
+	for dx in range(-1, site.size + 1):
+		for dy in range(-1, site.size + 1):
+			var c: Vector2i = site.cell + Vector2i(dx, dy)
+			if in_map(c) and not grid.is_point_solid(c):
+				cands.append(c)
+	cands.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a).distance_to(Vector2(here)) < Vector2(b).distance_to(Vector2(here)))
+	for i in mini(cands.size(), 10):
+		if cands[i] == here or order_move(unit, cands[i]):
+			return true
+	return false
+
+
+func _release_site(site: Dictionary) -> void:
+	site.done = true
+	for c in site.cells:
+		sites.erase(c)
+		grid.set_point_solid(c, false)
+	if is_instance_valid(site.sprite):
+		site.sprite.queue_free()
+
+
+func _finish_site(site: Dictionary) -> void:
+	_release_site(site)
+	place(site.kind, site.cell, site.player, true)   # the real building (already paid for)
+	if site.player == 0:
+		show_notice("%s finished" % BUILD_NAMES[site.kind])
+
+
+# Swing an axe at trees and a hammer while building; otherwise show the normal walk sheet.
+func _animate_work(unit: Unit) -> void:
+	if not unit.info.has("work"):
+		return
+	var tool := ""
+	if unit.gather_state == "build" and unit.path.is_empty():
+		tool = "hammer"
+	elif unit.gather_state == "work" and unit.path.is_empty():
+		if unit.gather_kind == "wood":
+			tool = "chop"
+		elif unit.gather_kind == "ore":
+			tool = "hammer"
+	if tool == unit.work_tool and tool == "":
+		return
+	if tool != unit.work_tool:
+		var row := unit.body.frame_coords.y
+		if tool == "":
+			unit.body.texture = load(unit.info.texture)
+			unit.body.hframes = 9
+			unit.body.offset = -unit.info.anchor
+		else:
+			unit.body.texture = load(unit.info.work[tool])
+			unit.body.hframes = 8
+			unit.body.offset = -unit.info.work_anchor
+		unit.body.frame_coords = Vector2i(0, row)
+		unit.work_tool = tool
+	if tool != "":
+		unit.body.frame_coords.x = int(clock * WORK_FPS) % 8
+
+
+func update_build(unit: Unit, delta: float) -> void:
+	var site = unit.build_site
+	if site == null or site.done:
+		unit.gather_state = ""
+		unit.build_site = null
+		return
+	if unit.gather_state == "bgo":
+		if not unit.path.is_empty():
+			return
+		if _beside_site(unit, site):
+			unit.gather_state = "build"
+			if unit.info.get("walks", false):
+				unit.body.frame_coords.y = direction_row(cell_to_world(Vector2(site.cell) + Vector2(0.5, 0.5) * (site.size - 1)) - unit.node.position)
+		else:
+			unit.gather_tries += 1
+			if unit.gather_tries > 4 or not _approach_site(unit, site):
+				unit.gather_state = ""
+				unit.build_site = null
+		return
+	# "build": swing the hammer
+	if not _beside_site(unit, site):
+		unit.gather_state = "bgo"
+		return
+	site.progress += delta / float(site.time)
+	var ratio := clampf(site.progress, 0.0, 1.0)
+	site.bar.ratio = ratio
+	site.sprite.modulate = Color(1, 1, 1, 0.35 + 0.6 * ratio)
+	if site.progress >= 1.0:
+		_finish_site(site)
+
+
 func remove_at(cell: Vector2i) -> void:
+	if sites.has(cell):   # cancel a building site and get everything back
+		var site: Dictionary = sites[cell]
+		if site.player == 0:
+			refund(0, cost_of(site.kind), 1.0)
+		_release_site(site)
+		return
+	if deposits.has(cell) and deposits[cell].kind == "farm":
+		if deposits[cell].player == 0:
+			refund(0, cost_of("farm"), 0.5)
+			_deplete(cell)
+		return
 	if cables.has(cell):
 		cables[cell].queue_free()
 		cables.erase(cell)
@@ -800,7 +1392,8 @@ func update_tooltip() -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var text := ""
 	if mode == "select" and not minimap.get_global_rect().has_point(mouse) \
-			and not (shop_menu.visible and shop_menu.get_global_rect().has_point(mouse)):
+			and not (shop_menu.visible and shop_menu.get_global_rect().has_point(mouse)) \
+			and not (command_panel.visible and command_panel.get_global_rect().has_point(mouse)):
 		text = describe_at(get_global_mouse_position())
 	tooltip.visible = text != ""
 	if tooltip.visible:
@@ -815,8 +1408,15 @@ func describe_at(point: Vector2) -> String:
 		var cell := world_to_cell(point + Vector2(0, lift))
 		if occupied.has(cell):
 			return describe_building(occupied[cell])
+		if lift == 0.0 and sites.has(cell):
+			var site: Dictionary = sites[cell]
+			return "%s (under construction)\n%d%% built" % [BUILD_NAMES[site.kind], roundi(clampf(site.progress, 0.0, 1.0) * 100.0)]
 		if lift == 0.0 and cables.has(cell):
 			return describe_cable(cell)
+		if lift == 0.0 and deposits.has(cell):
+			var d: Dictionary = deposits[cell]
+			var info: Dictionary = DEPOSITS[d.kind]
+			return "%s\n%s: %d %s" % [d.get("name", info.name), info.resource, d.amount, info.unit] + ("\n" + BIOMES[biome_at(cell)].name if d.kind == "tree" or d.kind == "ore" else "")
 	return ""
 
 
@@ -852,6 +1452,16 @@ func describe_building(b: Sprite2D) -> String:
 			return "Data center\n" + load_text(info, pi) + "\n" + health
 		"shop":
 			return "Machine shop\n" + load_text(info, pi) + "\nClick it to build robots\n" + health
+		"town":
+			return "Town center\nWorkers drop everything off here (houses %d)\nClick it to train workers\n" % info.pop + health
+		"house":
+			return "House\nHouses %d people\nClick it to train workers\n" % info.pop + health
+		"lumber":
+			return "Lumber hut\nDrop wood off here; gathering nearby is %d%% faster\n" % roundi((HUT_BOOST - 1.0) * 100.0) + health
+		"mine":
+			return "Mining hut\nDrop ore off here; gathering nearby is %d%% faster\n" % roundi((HUT_BOOST - 1.0) * 100.0) + health
+		"depot":
+			return "Storage depot\nWorkers drop everything off here\n" + health
 		"repeater":
 			if pi.state == "dead":
 				return "Repeater\nNo readable signal (it needs at least %d%%)\nUses %s\n%s" % [roundi(MIN_VOLTAGE * 100.0), fmt_w(info.load), health]
@@ -897,7 +1507,7 @@ func _build_shop_menu(ui: CanvasLayer) -> void:
 	col.add_theme_constant_override("separation", 6)
 	shop_menu.add_child(col)
 	var title := Label.new()
-	title.text = "Machine shop: build a robot"
+	title.text = "Machine shop: build robots (paid in resources)"
 	col.add_child(title)
 	menu_status = Label.new()
 	col.add_child(menu_status)
@@ -908,8 +1518,8 @@ func _build_shop_menu(ui: CanvasLayer) -> void:
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 40)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(300, 48)
-		button.text = "%s     %s   |   %d s" % [info.name, fmt_wh_short(info.cost), roundi(info.build_time)]
+		button.custom_minimum_size = Vector2(420, 48)
+		button.text = "%s     %s   |   %d s" % [info.name, cost_text(info.cost_res), roundi(info.build_time)]
 		button.pressed.connect(queue_unit.bind(kind))
 		col.add_child(button)
 		menu_buttons[kind] = button
@@ -973,8 +1583,10 @@ func refresh_shop_menu() -> void:
 	for kind in SHOP_UNITS:
 		var info: Dictionary = UNITS[kind]
 		var button: Button = menu_buttons[kind]
-		button.disabled = queue.size() >= QUEUE_MAX or stored < info.cost
-		button.tooltip_text = "Queue is full" if queue.size() >= QUEUE_MAX else ("Needs %s stored in the batteries on this network" % fmt_wh(info.cost) if stored < info.cost else "Costs %s" % fmt_wh(info.cost))
+		var owner: int = building_hp[menu_shop].player
+		var affordable := can_afford(owner, info.cost_res)
+		button.disabled = queue.size() >= QUEUE_MAX or not affordable
+		button.tooltip_text = "Queue is full" if queue.size() >= QUEUE_MAX else ("Needs %s" % cost_text(info.cost_res) if not affordable else "Costs %s" % cost_text(info.cost_res))
 	var lines: PackedStringArray = []
 	for i in queue.size():
 		var e: Dictionary = queue[i]
@@ -1020,8 +1632,11 @@ func queue_unit(kind: String) -> void:
 	if menu_shop == null or not building_hp.has(menu_shop):
 		return
 	var queue: Array = shop_queue.get(menu_shop, [])
-	var pi: Dictionary = power_info.get(menu_shop, {})
-	if queue.size() >= QUEUE_MAX or not pi.has("grid") or not pay_energy(pi.grid, UNITS[kind].cost):
+	if queue.size() >= QUEUE_MAX:
+		return
+	var cost: Dictionary = UNITS[kind].cost_res
+	if not pay(building_hp[menu_shop].player, cost):
+		show_notice("Not enough resources: needs " + cost_text(cost))
 		return
 	queue.append({"kind": kind, "progress": 0.0})
 	shop_queue[menu_shop] = queue
@@ -1032,9 +1647,7 @@ func cancel_last() -> void:
 	if menu_shop == null or not shop_queue.has(menu_shop) or shop_queue[menu_shop].is_empty():
 		return
 	var entry: Dictionary = shop_queue[menu_shop].pop_back()
-	var pi: Dictionary = power_info.get(menu_shop, {})
-	if pi.has("grid"):
-		refund_energy(pi.grid, UNITS[entry.kind].cost)
+	refund(building_hp[menu_shop].player, UNITS[entry.kind].cost_res, 1.0)
 	refresh_shop_menu()
 
 
@@ -1073,7 +1686,590 @@ func spawn_from_shop(shop: Sprite2D, kind: String) -> Unit:
 		if free:
 			chosen = c
 			break
-	return spawn(kind, [chosen])
+	var unit := spawn(kind, [chosen])
+	unit.player = building_hp[shop].get("player", 0)
+	return unit
+
+
+# --- economy: stockpile, gathering, town center -----------------------------------
+# Resources live in `stock` (one dictionary per player). Workers right-click a tree or water,
+# fill up (CARRY_MAX), walk to the nearest town center or depot of theirs, drop it off and
+# go back for more. The town center also trains new workers for resources.
+
+const NO_CELL := Vector2i(-9999, -9999)
+
+
+func cost_of(kind: String) -> Dictionary:
+	if BUILDINGS.has(kind):
+		return BUILDINGS[kind].get("cost", {})
+	return EXTRA_COSTS.get(kind, {})
+
+
+func can_afford(player: int, cost: Dictionary) -> bool:
+	if player >= stock.size():
+		return false
+	for key in cost:
+		if int(stock[player].get(key, 0)) < int(cost[key]):
+			return false
+	return true
+
+
+func pay(player: int, cost: Dictionary) -> bool:
+	if not can_afford(player, cost):
+		return false
+	for key in cost:
+		stock[player][key] = int(stock[player][key]) - int(cost[key])
+	return true
+
+
+func refund(player: int, cost: Dictionary, share: float) -> void:
+	for key in cost:
+		stock[player][key] = int(stock[player].get(key, 0)) + int(floor(float(cost[key]) * share))
+
+
+func cost_text(cost: Dictionary) -> String:
+	if cost.is_empty():
+		return "free"
+	var parts: PackedStringArray = []
+	for key in cost:
+		parts.append("%d %s" % [cost[key], String(RESOURCES[key].name).to_lower()])
+	return ", ".join(parts)
+
+
+func show_notice(text: String) -> void:
+	notice.text = text
+	notice.visible = true
+	notice_timer = 2.2
+
+
+func is_locked(player: int, kind: String) -> bool:
+	var needs: bool = kind in LOCKED_KINDS or (BUILDINGS.has(kind) and BUILDINGS[kind].get("needs_ore", false))
+	return needs and not (player < ore_unlocked.size() and ore_unlocked[player])
+
+
+func pop_cap(player: int) -> int:
+	var total := 0
+	for b in building_hp:
+		if building_hp[b].player == player:
+			total += int(BUILDINGS[building_hp[b].kind].get("pop", 0))
+	return total
+
+
+# Workers alive plus workers waiting in a training queue.
+func pop_used(player: int) -> int:
+	var total := 0
+	for u in units:
+		if u.player == player and u.info.get("builder", false):
+			total += 1
+	for b in town_queue:
+		if building_hp.has(b) and building_hp[b].player == player:
+			total += town_queue[b].size()
+	return total
+
+
+func _choose_build(kind: String) -> void:
+	if is_locked(0, kind):
+		show_notice("%s is locked: deliver some ore first (build a mining hut)" % BUILD_NAMES[kind])
+		return
+	set_mode(kind)
+
+
+# A farm is a field workers harvest for food. It is a deposit (not a building): it runs out and disappears.
+func _place_farm(kind: String, cell: Vector2i, player: int) -> void:
+	var info: Dictionary = BUILDINGS[kind]
+	var sprite := _make_sprite(load(info.texture), info.anchor)
+	var shift: float = (info.size - 1) / 2.0
+	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
+	cable_layer.add_child(sprite)   # flat, so units always draw on top of it
+	var cells := footprint(cell, info.size)
+	var data := {"kind": "farm", "amount": float(info.food), "max": float(info.food), "sprite": sprite, "player": player, "cells": cells, "name": "Farm"}
+	for c in cells:
+		deposits[c] = data
+		grid.set_point_solid(c, true)
+	for unit in units:
+		if not unit.info.get("flies", false):
+			unit.path.clear()
+
+
+func selected_workers() -> Array[Unit]:
+	var list: Array[Unit] = []
+	for unit in selection:
+		if unit.info.get("builder", false):
+			list.append(unit)
+	return list
+
+
+func has_worker_selected() -> bool:
+	return not selected_workers().is_empty()
+
+
+func _hotkey_build(kind: String) -> void:
+	if has_worker_selected():
+		_choose_build(kind)
+
+
+# --- gathering ---
+
+# The deposit under the cursor, or NO_CELL. Trees are tall, so look "up" the sprite for them.
+func deposit_cell_at(point: Vector2) -> Vector2i:
+	for lift in [0.0, 16.0, 32.0, 48.0]:
+		var cell := world_to_cell(point + Vector2(0, lift))
+		if deposits.has(cell) and (lift == 0.0 or deposits[cell].kind == "tree"):
+			return cell
+	return NO_CELL
+
+
+func deposit_key(cell: Vector2i) -> String:
+	return DEPOSITS[deposits[cell].kind].key
+
+
+func _has_stuff(cell: Vector2i, key: String) -> bool:
+	return deposits.has(cell) and deposit_key(cell) == key and float(deposits[cell].amount) > 0.0
+
+
+func order_gather(unit: Unit, cell: Vector2i) -> void:
+	var key := deposit_key(cell)
+	unit.target = null
+	if unit.carry > 0.0 and unit.carry_kind != key:
+		unit.carry = 0.0   # it drops whatever else it was holding
+	unit.gather_kind = key
+	unit.gather_cell = cell
+	unit.gather_tries = 0
+	unit.gather_state = "go"
+	if _adjacent_deposit(unit) == NO_CELL and not _approach_deposit(unit):
+		unit.gather_state = ""
+
+
+func _adjacent_deposit(unit: Unit) -> Vector2i:
+	if unit.gather_kind == "":
+		return NO_CELL
+	var here := world_to_cell(unit.node.position)
+	if maxi(absi(unit.gather_cell.x - here.x), absi(unit.gather_cell.y - here.y)) <= 1 and _has_stuff(unit.gather_cell, unit.gather_kind):
+		return unit.gather_cell
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var c := here + Vector2i(dx, dy)
+			if _has_stuff(c, unit.gather_kind):
+				return c
+	return NO_CELL
+
+
+# Does a free cell touch the kind of deposit we want?
+func _touches_kind(cell: Vector2i, key: String) -> bool:
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if (dx != 0 or dy != 0) and _has_stuff(cell + Vector2i(dx, dy), key):
+				return true
+	return false
+
+
+# Walk to a free cell right beside the deposit (the shore, for water).
+func _approach_deposit(unit: Unit) -> bool:
+	var tc := unit.gather_cell
+	var here := world_to_cell(unit.node.position)
+	var radius := 9 if (deposits.has(tc) and deposits[tc].kind == "water") else 2
+	var cands: Array[Vector2i] = []
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := tc + Vector2i(dx, dy)
+			if in_map(c) and not grid.is_point_solid(c) and _touches_kind(c, unit.gather_kind):
+				cands.append(c)
+	cands.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a).distance_to(Vector2(tc)) + Vector2(a).distance_to(Vector2(here)) * 0.05 \
+			< Vector2(b).distance_to(Vector2(tc)) + Vector2(b).distance_to(Vector2(here)) * 0.05)
+	for i in mini(cands.size(), 10):
+		if cands[i] == here or order_move(unit, cands[i]):
+			return true
+	return false
+
+
+func _find_deposit_near(key: String, from: Vector2i, radius: int) -> Vector2i:
+	var best := NO_CELL
+	var best_d := INF
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := from + Vector2i(dx, dy)
+			if not _has_stuff(c, key):
+				continue
+			var d := Vector2(dx, dy).length()
+			if d >= best_d:
+				continue
+			var reachable := false   # a free cell must touch it
+			for ax in range(-1, 2):
+				for ay in range(-1, 2):
+					var n := c + Vector2i(ax, ay)
+					if in_map(n) and not grid.is_point_solid(n):
+						reachable = true
+			if reachable:
+				best = c
+				best_d = d
+	return best
+
+
+func _resume_gather(unit: Unit) -> void:
+	unit.gather_tries = 0
+	if unit.gather_kind == "":
+		unit.gather_state = ""
+		return
+	if not _has_stuff(unit.gather_cell, unit.gather_kind):
+		var next := _find_deposit_near(unit.gather_kind, world_to_cell(unit.node.position), 14)
+		if next == NO_CELL:
+			unit.gather_state = ""
+			return
+		unit.gather_cell = next
+	unit.gather_state = "go"
+	if _adjacent_deposit(unit) == NO_CELL and not _approach_deposit(unit):
+		unit.gather_state = ""
+
+
+func _deplete(cell: Vector2i) -> void:
+	var d: Dictionary = deposits[cell]
+	d.amount = 0.0
+	if d.kind != "water":   # trees, ore veins and farms disappear when used up
+		if d.has("sprite") and is_instance_valid(d.sprite):
+			d.sprite.queue_free()
+		for c in d.get("cells", [cell]):
+			deposits.erase(c)
+			grid.set_point_solid(c, false)
+
+
+func _nearest_dropoff(unit: Unit) -> Sprite2D:
+	var best: Sprite2D = null
+	var best_d := INF
+	for b in building_hp:
+		var data: Dictionary = building_hp[b]
+		if data.player != unit.player or not _accepts(data.kind, unit.carry_kind if unit.carry_kind != "" else unit.gather_kind):
+			continue
+		var d: float = b.position.distance_to(unit.node.position)
+		if d < best_d:
+			best_d = d
+			best = b
+	return best
+
+
+# Does this building take that resource? Town center and depot take everything, huts only theirs.
+func _accepts(kind: String, resource: String) -> bool:
+	var info: Dictionary = BUILDINGS[kind]
+	if not info.get("dropoff", false):
+		return false
+	var list: Array = info.get("accepts", [])
+	return list.is_empty() or list.has(resource)
+
+
+# Gathering is faster near a hut for that resource.
+func _boost(unit: Unit) -> float:
+	for b in building_hp:
+		var data: Dictionary = building_hp[b]
+		if data.player == unit.player and BUILDINGS[data.kind].get("boost", "") == unit.gather_kind and b.position.distance_to(unit.node.position) < HUT_RANGE:
+			return HUT_BOOST
+	return 1.0
+
+
+func _go_dropoff(unit: Unit, building: Sprite2D = null) -> void:
+	var b := building if building != null else _nearest_dropoff(unit)
+	if b == null:
+		unit.gather_state = ""
+		if unit.player == 0:
+			show_notice("Build a town center or depot to drop resources off")
+		return
+	unit.drop_target = b
+	unit.gather_state = "back"
+	unit.gather_tries = 0
+	if not _adjacent_dropoff(unit) and not _approach_dropoff(unit):
+		unit.gather_state = ""
+
+
+func _adjacent_dropoff(unit: Unit) -> bool:
+	if unit.drop_target == null or not is_instance_valid(unit.drop_target) or not building_hp.has(unit.drop_target):
+		return false
+	var here := world_to_cell(unit.node.position)
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if occupied.get(here + Vector2i(dx, dy)) == unit.drop_target:
+				return true
+	return false
+
+
+func _approach_dropoff(unit: Unit) -> bool:
+	if unit.drop_target == null or not is_instance_valid(unit.drop_target) or not building_hp.has(unit.drop_target):
+		return false
+	var here := world_to_cell(unit.node.position)
+	var seen := {}
+	var cands: Array[Vector2i] = []
+	for c in building_cells.get(unit.drop_target, []):
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var n: Vector2i = c + Vector2i(dx, dy)
+				if not seen.has(n) and in_map(n) and not grid.is_point_solid(n):
+					seen[n] = true
+					cands.append(n)
+	cands.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a).distance_to(Vector2(here)) < Vector2(b).distance_to(Vector2(here)))
+	for i in mini(cands.size(), 8):
+		if cands[i] == here or order_move(unit, cands[i]):
+			return true
+	return false
+
+
+func order_dropoff(unit: Unit, building: Sprite2D) -> void:
+	unit.target = null
+	_go_dropoff(unit, building)
+
+
+func update_gather(unit: Unit, delta: float) -> void:
+	match unit.gather_state:
+		"go":
+			if not unit.path.is_empty():
+				return
+			var adj := _adjacent_deposit(unit)
+			if adj != NO_CELL:
+				unit.gather_cell = adj
+				unit.gather_state = "work"
+				if unit.info.get("walks", false):
+					unit.body.frame_coords.y = direction_row(cell_to_world(Vector2(adj)) - unit.node.position)
+			else:
+				unit.gather_tries += 1
+				if unit.gather_tries > 4 or not _approach_deposit(unit):
+					unit.gather_state = ""
+		"work":
+			var adj := _adjacent_deposit(unit)
+			if adj == NO_CELL:   # used up, or something moved us
+				if unit.carry > 0.0:
+					_go_dropoff(unit)
+				else:
+					_resume_gather(unit)
+				return
+			unit.gather_cell = adj
+			var d: Dictionary = deposits[adj]
+			var take := minf(float(GATHER_RATE[unit.gather_kind]) * _boost(unit) * delta, minf(float(d.amount), CARRY_MAX - unit.carry))
+			unit.carry += take
+			unit.carry_kind = unit.gather_kind
+			d.amount = float(d.amount) - take
+			if float(d.amount) <= 0.01:
+				_deplete(adj)
+			if unit.carry >= CARRY_MAX - 0.01 or (unit.carry > 0.0 and not _has_stuff(adj, unit.gather_kind)):
+				_go_dropoff(unit)
+		"back":
+			if not unit.path.is_empty():
+				return
+			if _adjacent_dropoff(unit):
+				stock[unit.player][unit.carry_kind] = int(stock[unit.player].get(unit.carry_kind, 0)) + int(roundf(unit.carry))
+				if unit.carry_kind == "ore" and not ore_unlocked[unit.player]:
+					ore_unlocked[unit.player] = true
+					if unit.player == 0:
+						show_notice("Ore delivered! Power buildings and the machine shop are unlocked")
+				unit.carry = 0.0
+				_resume_gather(unit)
+			else:
+				unit.gather_tries += 1
+				if unit.gather_tries > 4 or not _approach_dropoff(unit):
+					unit.gather_state = ""
+
+
+# --- town center: training workers ---
+
+func queue_town_unit(kind: String) -> void:
+	var b := selected_building
+	if b == null or not building_hp.has(b) or not BUILDINGS[building_hp[b].kind].has("trains"):
+		return
+	var queue: Array = town_queue.get(b, [])
+	if queue.size() >= QUEUE_MAX:
+		return
+	if pop_used(building_hp[b].player) >= pop_cap(building_hp[b].player):
+		show_notice("Population full: build more houses")
+		return
+	var cost: Dictionary = UNITS[kind].cost_res
+	if not pay(building_hp[b].player, cost):
+		show_notice("Not enough resources: needs " + cost_text(cost))
+		return
+	queue.append({"kind": kind, "progress": 0.0})
+	town_queue[b] = queue
+
+
+func cancel_town_unit() -> void:
+	var b := selected_building
+	if b == null or not town_queue.has(b) or town_queue[b].is_empty():
+		return
+	var entry: Dictionary = town_queue[b].pop_back()
+	refund(building_hp[b].player, UNITS[entry.kind].cost_res, 1.0)
+
+
+func update_town_production(delta: float) -> void:
+	for b in town_queue.keys():
+		if not building_hp.has(b):
+			town_queue.erase(b)
+			continue
+		var queue: Array = town_queue[b]
+		if queue.is_empty():
+			continue
+		queue[0].progress += delta
+		if queue[0].progress >= UNITS[queue[0].kind].build_time:
+			spawn_from_shop(b, queue[0].kind)
+			queue.pop_front()
+
+
+# The building under the cursor, looking "up" the sprite (buildings are tall).
+func building_at(point: Vector2) -> Sprite2D:
+	for lift in [0.0, 16.0, 32.0, 48.0]:
+		var cell := world_to_cell(point + Vector2(0, lift))
+		if occupied.has(cell):
+			return occupied[cell]
+	return null
+
+
+# --- the command panel (bottom of the screen, like Age of Empires) ---
+
+func _build_command_panel(ui: CanvasLayer) -> void:
+	command_panel = PanelContainer.new()
+	command_panel.visible = false
+	command_panel.anchor_left = 0.0
+	command_panel.anchor_right = 1.0
+	command_panel.anchor_top = 1.0
+	command_panel.anchor_bottom = 1.0
+	command_panel.offset_left = MINIMAP_SIZE.x + 28
+	command_panel.offset_right = -12
+	command_panel.offset_top = -188
+	command_panel.offset_bottom = -12
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.05, 0.07, 0.1, 0.94)
+	box.border_color = Color("3fd8ff")
+	box.set_border_width_all(2)
+	box.set_content_margin_all(10)
+	box.set_corner_radius_all(6)
+	command_panel.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	command_panel.add_child(row)
+	var info_col := VBoxContainer.new()
+	info_col.custom_minimum_size = Vector2(250, 0)
+	row.add_child(info_col)
+	panel_title = Label.new()
+	panel_title.add_theme_font_size_override("font_size", 18)
+	info_col.add_child(panel_title)
+	panel_detail = Label.new()
+	panel_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel_detail.custom_minimum_size = Vector2(250, 0)
+	info_col.add_child(panel_detail)
+	panel_buttons = GridContainer.new()
+	panel_buttons.columns = 6
+	panel_buttons.add_theme_constant_override("h_separation", 6)
+	panel_buttons.add_theme_constant_override("v_separation", 6)
+	row.add_child(panel_buttons)
+	ui.add_child(command_panel)
+
+
+func _panel_button(text: String, icon: Texture2D, hover: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.icon = icon
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("icon_max_width", 44)
+	button.custom_minimum_size = Vector2(68, 78)
+	button.tooltip_text = hover
+	button.mouse_entered.connect(func() -> void: panel_hover = hover)
+	button.mouse_exited.connect(func() -> void: panel_hover = "")
+	button.pressed.connect(callback)
+	panel_buttons.add_child(button)
+	return button
+
+
+func _rebuild_panel(key: String) -> void:
+	for c in panel_buttons.get_children():
+		panel_buttons.remove_child(c)
+		c.queue_free()
+	panel_build_buttons.clear()
+	panel_train_buttons.clear()
+	panel_cancel = null
+	panel_hover = ""
+	if key.begins_with("w"):
+		for i in BUILD_MENU.size():
+			var kind: String = BUILD_MENU[i]
+			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind))]
+			if is_locked(0, kind):
+				hover += "\nLOCKED: deliver some ore first (build a mining hut)"
+			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
+			panel_build_buttons[kind] = _panel_button(label, load(BUILD_ICONS[kind]), hover, _choose_build.bind(kind))
+	elif key.begins_with("b") and selected_building != null and building_hp.has(selected_building):
+		var kind: String = building_hp[selected_building].kind
+		for unit_kind in BUILDINGS[kind].get("trains", []):
+			var info: Dictionary = UNITS[unit_kind]
+			var hover := "Train a %s  [H]\nCosts %s, takes %d s" % [String(info.name).to_lower(), cost_text(info.cost_res), roundi(info.build_time)]
+			panel_train_buttons[unit_kind] = _panel_button("H", load(info.icon), hover, queue_town_unit.bind(unit_kind))
+		if BUILDINGS[kind].has("trains"):
+			panel_cancel = _panel_button("Cancel", null, "Cancel the last worker in the queue\nand get the resources back", cancel_town_unit)
+
+
+func update_command_panel(delta: float) -> void:
+	if notice_timer > 0.0:
+		notice_timer -= delta
+		if notice_timer <= 0.0:
+			notice.visible = false
+	panel_timer -= delta
+	if panel_timer > 0.0:
+		return
+	panel_timer = 0.12
+	var lines: PackedStringArray = []
+	for key in RESOURCES:
+		lines.append("%s %d" % [RESOURCES[key].name, int(stock[0].get(key, 0))])
+	lines.append("Pop %d/%d" % [pop_used(0), pop_cap(0)])
+	res_label.text = "     ".join(lines)
+	var workers := selected_workers()
+	var key := ""
+	if selected_building != null and building_hp.has(selected_building):
+		key = "b%d" % selected_building.get_instance_id()
+	elif not workers.is_empty():
+		key = "w1" if ore_unlocked[0] else "w0"
+	if key != panel_key:
+		panel_key = key
+		_rebuild_panel(key)
+	command_panel.visible = key != ""
+	if key.begins_with("w"):
+		panel_title.text = "Workers (%d)" % workers.size()
+		var carrying := {}
+		var gathering := 0
+		for u in workers:
+			if u.carry > 0.5:
+				carrying[u.carry_kind] = float(carrying.get(u.carry_kind, 0.0)) + u.carry
+			if u.gather_state != "":
+				gathering += 1
+		var text := "Pick a building (or press 1-9), then click the map. Right-click a tree or water to gather."
+		if gathering > 0:
+			text += "\nGathering: %d" % gathering
+		for k in carrying:
+			text += "\nCarrying %d %s" % [roundi(carrying[k]), String(RESOURCES[k].name).to_lower()]
+		panel_detail.text = text
+		if panel_hover != "":
+			panel_detail.text = panel_hover
+		for kind in panel_build_buttons:
+			var button: Button = panel_build_buttons[kind]
+			button.disabled = is_locked(0, kind) or not can_afford(0, cost_of(kind))
+			button.modulate = Color(1.0, 0.9, 0.4) if mode == kind else Color.WHITE
+	elif key != "":
+		var data: Dictionary = building_hp[selected_building]
+		var info: Dictionary = BUILDINGS[data.kind]
+		panel_title.text = BUILD_NAMES[data.kind]
+		var text := "Health %d / %d" % [roundi(data.hp), roundi(data.max)]
+		if info.get("dropoff", false):
+			var acc: Array = info.get("accepts", [])
+			text += "\nWorkers drop %s off here." % (" and ".join(acc) if not acc.is_empty() else "everything")
+		if info.has("pop"):
+			text += "\nHouses %d people (population %d / %d)" % [info.pop, pop_used(data.player), pop_cap(data.player)]
+		var queue: Array = town_queue.get(selected_building, [])
+		if info.has("trains"):
+			if queue.is_empty():
+				text += "\nNothing queued"
+			for i in queue.size():
+				var e: Dictionary = queue[i]
+				var uname: String = UNITS[e.kind].name
+				text += ("\nTraining %s  %d%%" % [uname, roundi(e.progress / UNITS[e.kind].build_time * 100.0)]) if i == 0 else "\nWaiting: " + uname
+		panel_detail.text = panel_hover if panel_hover != "" else text
+		for unit_kind in panel_train_buttons:
+			var button: Button = panel_train_buttons[unit_kind]
+			button.disabled = queue.size() >= QUEUE_MAX or not can_afford(data.player, UNITS[unit_kind].cost_res) or pop_used(data.player) >= pop_cap(data.player)
+		if panel_cancel != null:
+			panel_cancel.disabled = queue.is_empty()
 
 
 # --- combat -------------------------------------------------------------------
@@ -1255,6 +2451,14 @@ func kill_unit(unit: Unit) -> void:
 func destroy_building(building: Sprite2D, fade: bool) -> void:
 	if fade:
 		explode(aim_point(building), 1.5)
+	else:   # removed on purpose: get half the cost back
+		var bdata: Dictionary = building_hp.get(building, {})
+		if not bdata.is_empty() and bdata.player < stock.size():
+			refund(bdata.player, cost_of(bdata.kind), 0.5)
+	building_cells.erase(building)
+	town_queue.erase(building)
+	if selected_building == building:
+		selected_building = null
 	for c in occupied.keys():
 		if occupied[c] == building:
 			occupied.erase(c)
@@ -1403,20 +2607,28 @@ func set_mode(new_mode: String) -> void:
 
 func _update_help() -> void:
 	var names := {"select": "Select", "solar": "Solar panel", "cable": "Cable",
-		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "emp": "EMP bomb", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\n1 Solar panel   2 Cable (drag)   3 Energy station   4 Data center   5 EMP bomb   6 Repeater   7 Machine shop   U Upgrade EMP   X Remove   Esc Select\nLeft-click or drag a box to select (Shift adds).   Right-click to move, or to shoot a unit or building.   WASD / arrows / middle drag: scroll   Wheel: zoom" % [names[mode], emp_level]
+		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut", "remove": "Remove"}
+	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select" % [names[mode], emp_level]
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not game_started:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_1: set_mode("solar")
-			KEY_2: set_mode("cable")
-			KEY_3: set_mode("station")
-			KEY_4: set_mode("data")
-			KEY_5: set_mode("emp")
-			KEY_6: set_mode("repeater")
-			KEY_7: set_mode("shop")
+			KEY_1: _hotkey_build(BUILD_MENU[0])
+			KEY_2: _hotkey_build(BUILD_MENU[1])
+			KEY_3: _hotkey_build(BUILD_MENU[2])
+			KEY_4: _hotkey_build(BUILD_MENU[3])
+			KEY_5: _hotkey_build(BUILD_MENU[4])
+			KEY_6: _hotkey_build(BUILD_MENU[5])
+			KEY_7: _hotkey_build(BUILD_MENU[6])
+			KEY_8: _hotkey_build(BUILD_MENU[7])
+			KEY_9: _hotkey_build(BUILD_MENU[8])
+			KEY_0: _hotkey_build(BUILD_MENU[9])
+			KEY_H:
+				if selected_building != null:
+					queue_town_unit("human")
 			KEY_X: set_mode("remove")
 			KEY_ESCAPE:
 				if shop_menu.visible:
@@ -1424,6 +2636,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					if mode == "select":
 						selection.clear()
+						selected_building = null
 					set_mode("select")
 			KEY_U:
 				emp_level = 3 - emp_level  # toggles 1 and 2
@@ -1485,20 +2698,28 @@ func _left_release(point: Vector2) -> void:
 	dragging = false
 	var add := Input.is_key_pressed(KEY_SHIFT)
 	close_shop_menu()
+	selected_building = null
 	if box_drag:
 		var box := Rect2(drag_start, point - drag_start).abs()
 		if not add:
 			selection.clear()
 		for unit in units:
-			if unit_rect(unit).intersects(box) and not selection.has(unit):
+			if unit.player == 0 and unit_rect(unit).intersects(box) and not selection.has(unit):
 				selection.append(unit)
 		return
 	var clicked := unit_at(point)
+	if clicked != null and clicked.player != 0:
+		clicked = null   # you can only select your own units
 	if clicked == null:
 		var shop := shop_at(point)
 		if shop != null:
 			selection.clear()
 			open_shop_menu(shop)
+			return
+		var own := building_at(point)
+		if own != null and building_hp[own].player == 0 and (BUILDINGS[building_hp[own].kind].get("dropoff", false) or BUILDINGS[building_hp[own].kind].has("trains")):
+			selection.clear()
+			selected_building = own
 			return
 		if not add:
 			selection.clear()
@@ -1517,10 +2738,29 @@ func _right_click(point: Vector2) -> void:
 		return
 	if selection.is_empty():
 		return
+	var spot := deposit_cell_at(point)
+	if spot != NO_CELL:
+		var sent := false
+		for unit in selection:
+			if unit.info.get("gatherer", false):
+				order_gather(unit, spot)
+				sent = true
+		if sent:
+			return
+	var depot := building_at(point)
+	if depot != null and building_hp[depot].player == 0 and BUILDINGS[building_hp[depot].kind].get("dropoff", false):
+		var dropped := false
+		for unit in selection:
+			if unit.carry > 0.0 and _accepts(building_hp[depot].kind, unit.carry_kind):
+				order_dropoff(unit, depot)
+				dropped = true
+		if dropped:
+			return
 	var victim = target_at(point)
 	if victim != null:
 		for unit in selection:
 			if unit != victim:
+				unit.gather_state = ""
 				unit.target = victim
 				unit.repath = 0.0
 		return
@@ -1531,6 +2771,7 @@ func _right_click(point: Vector2) -> void:
 	var spots := spread_cells(world_to_cell(point), order.size())
 	for i in order.size():
 		order[i].target = null
+		order[i].gather_state = ""
 		if not spots.is_empty():
 			order_move(order[i], spots[mini(i, spots.size() - 1)])
 
@@ -1552,6 +2793,8 @@ func spread_cells(centre: Vector2i, count: int) -> Array[Vector2i]:
 
 
 func _process(delta: float) -> void:
+	if not game_started:
+		return
 	var pan := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
 		pan.x -= 1
@@ -1568,25 +2811,30 @@ func _process(delta: float) -> void:
 		recompute_power()
 	tick_power(delta)
 	update_production(delta)
+	update_town_production(delta)
+	update_command_panel(delta)
 	update_hud(delta)
+	if (BUILDINGS.has(mode) or mode == "cable" or mode == "emp") and not has_worker_selected():
+		set_mode("select")   # no worker, no building
 
 	clock += delta
 	for i in units.size():
 		var unit := units[i]
 		update_turret(unit, delta)
 		update_attack(unit, delta)
+		if unit.gather_state == "bgo" or unit.gather_state == "build":
+			update_build(unit, delta)
+		elif unit.gather_state != "":
+			update_gather(unit, delta)
+		_animate_work(unit)   # first, so the walk sheet is back before move_unit writes walk frames
 		move_unit(unit, delta)
+		_animate_work(unit)
 		if unit.info.get("flies", false):
 			unit.body.position.y = roundf(sin(clock * 3.0 + i) * DRONE_HEIGHT)
 
 	update_projectiles(delta)
 	fx_layer.queue_redraw()
 
-	# a demo bomb that keeps coming back, so you can watch the wave
-	demo_timer -= delta
-	if demo_timer <= 0.0:
-		demo_timer = 6.0
-		place("emp", DEMO_BOMB_CELL)
 	_update_emp(delta)
 
 	_update_ghost()
@@ -1600,7 +2848,7 @@ func _update_ghost() -> void:
 	var cell := build_cell(get_global_mouse_position(), size)
 	var shift := (size - 1) / 2.0
 	ghost.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
-	ghost.modulate = Color(1, 1, 1, 0.6) if can_place(mode, cell) else Color(1, 0.3, 0.3, 0.6)
+	ghost.modulate = Color(1, 1, 1, 0.6) if can_place(mode, cell) and can_afford(0, cost_of(mode)) else Color(1, 0.3, 0.3, 0.6)
 	ghost.visible = true
 
 
@@ -1652,11 +2900,30 @@ func _draw_minimap() -> void:
 	var corners := PackedVector2Array()
 	for c in [Vector2(lo, lo), Vector2(hi, lo), Vector2(hi, hi), Vector2(lo, hi)]:
 		corners.append(world_to_mini(cell_to_world(c)))
-	minimap.draw_colored_polygon(corners, Color("4a5e38"))
+	minimap.draw_colored_polygon(corners, BIOMES.meadow.mini)
+	if mini_biome_cache.is_empty():
+		for a in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):   # coarse blocks of 4x4 cells are enough for the minimap
+			for b in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):
+				var biome := biome_at(Vector2i(a + 2, b + 2))
+				var color: Color = BIOMES[biome].mini
+				if water_depth.has(Vector2i(a + 2, b + 2)):
+					color = DEPOSITS.water.color
+				elif biome == "meadow":
+					continue
+				var block := PackedVector2Array()
+				for c in [Vector2(a - 0.5, b - 0.5), Vector2(a + 3.5, b - 0.5), Vector2(a + 3.5, b + 3.5), Vector2(a - 0.5, b + 3.5)]:
+					block.append(world_to_mini(cell_to_world(c)))
+				mini_biome_cache.append([block, color])
+	for entry in mini_biome_cache:
+		minimap.draw_colored_polygon(entry[0], entry[1])
 	for cell in cables:
 		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), Color("c9a227"))
 	for cell in occupied:
 		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("d8d8d8"))
+	for cell in deposits:
+		if deposits[cell].kind == "water":
+			continue
+		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), DEPOSITS[deposits[cell].kind].color)
 	for unit in units:
 		var color := Color.WHITE if selection.has(unit) else Color("4fd0ff")
 		minimap.draw_circle(world_to_mini(unit.node.position), 2.0, color)
@@ -1666,14 +2933,54 @@ func _draw_minimap() -> void:
 	minimap.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("202020"), false, 2.0)
 
 
+func _next_to_water(cell: Vector2i) -> bool:
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			if water_depth.has(cell + Vector2i(dx, dy)):
+				return true
+	return false
+
+
 func _draw_ground(ground: Node2D) -> void:
 	for a in range(MAP_MIN, MAP_MIN + MAP_SIZE):
 		for b in range(MAP_MIN, MAP_MIN + MAP_SIZE):
-			var shade := Color("5c7344") if posmod(a + b, 2) == 0 else Color("586f41")
+			var here := Vector2i(a, b)
+			var shade: Color
+			if water_depth.has(here):
+				var tones: Array = SHALLOW_COLORS[mini(water_depth[here], SHALLOW_COLORS.size()) - 1]
+				shade = tones[posmod(a + b, 2)]
+			elif _next_to_water(here):
+				shade = SAND_COLORS[posmod(a + b, 2)]
+			else:
+				var shades: Array = BIOMES[biome_at(here)].ground
+				shade = shades[posmod(a + b, 2)]
 			ground.draw_colored_polygon(_diamond(cell_to_world(Vector2(a, b))), shade)
 
 
 func _draw_overlay() -> void:
+	for unit in units:   # a little coloured block over a worker who is carrying something
+		if unit.carry > 0.5:
+			var color: Color = RESOURCES[unit.carry_kind].color
+			var top := unit.node.position + Vector2(-4, -unit.info.anchor.y - 12)
+			overlay.draw_rect(Rect2(top, Vector2(8, 5)), Color.BLACK)
+			overlay.draw_rect(Rect2(top + Vector2(1, 1), Vector2(6.0 * unit.carry / CARRY_MAX, 3)), color)
+	if selected_building != null and building_cells.has(selected_building):
+		var cells: Array = building_cells[selected_building]
+		var lo := Vector2(cells[0])
+		var hi := Vector2(cells[0])
+		for c in cells:
+			lo = lo.min(Vector2(c))
+			hi = hi.max(Vector2(c))
+		var outline := PackedVector2Array([cell_to_world(lo - Vector2(0.5, 0.5)), cell_to_world(Vector2(hi.x + 0.5, lo.y - 0.5)),
+			cell_to_world(hi + Vector2(0.5, 0.5)), cell_to_world(Vector2(lo.x - 0.5, hi.y + 0.5)), cell_to_world(lo - Vector2(0.5, 0.5))])
+		overlay.draw_polyline(outline, Color.WHITE, 1.5)
+	for unit in units:   # a coloured ring under every unit that is not yours
+		if unit.player != 0:
+			var ring := PackedVector2Array()
+			for i in 25:
+				var t := TAU * i / 24.0
+				ring.append(unit.node.position + Vector2(cos(t) * 12.0, sin(t) * 6.0))
+			overlay.draw_polyline(ring, PLAYER_COLORS[unit.player], 1.5)
 	for unit in selection:
 		var ring := PackedVector2Array()
 		for i in 25:
