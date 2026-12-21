@@ -2,6 +2,13 @@
 
 Godot 4.8 project in `game/`. The game loads its sprites from `game/assets/`.
 
+## Download and play
+
+No Godot needed. These are 64-bit (x86_64) builds.
+
+- **Windows:** [EnergyAge-windows.zip](https://github.com/carlosbanales/EnergyAge/releases/latest/download/EnergyAge-windows.zip). Unzip and double-click `EnergyAge.exe`. If SmartScreen warns about an unknown publisher, click "More info", then "Run anyway".
+- **Linux:** [EnergyAge-linux.tar.gz](https://github.com/carlosbanales/EnergyAge/releases/latest/download/EnergyAge-linux.tar.gz). Extract with `tar -xzf EnergyAge-linux.tar.gz`, then run `./EnergyAge.x86_64`.
+
 ## Layout
 - `game/` Godot project (`assets/{buildings,units,cables,effects,resources}` are the only art the game uses)
 - `art_source/` Blender files and render scripts
