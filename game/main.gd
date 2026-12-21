@@ -14,6 +14,12 @@ const MINIMAP_SIZE := Vector2(240, 120)
 const PROJECTILE_SPEED := 320.0
 const SHOP_UNITS := ["cyborg", "dog", "tank", "drone1", "drone2", "drone3"]
 const QUEUE_MAX := 5
+const MARK_TIME := 0.6        # seconds the ring confirming a right-click stays on screen
+const MARK_MOVE := Color("7dff7a")
+const MARK_GATHER := Color("ffe14a")   # gather or drop off
+const MARK_ATTACK := Color("ff4a3d")
+const CHARGE_RANGE := 100.0  # a charging station reaches robots this close (about 2 tiles)
+const CHARGE_RATE := 10.0    # health per second it gives each of them at full power
 
 # Biomes: big regions of the map with their own ground colour (two checker shades).
 # The start is always meadow. Noise decides the rest (see biome_at).
@@ -43,30 +49,40 @@ const RESOURCES := {
 	"wood": {"name": "Wood", "color": Color("c98a4b")},
 	"water": {"name": "Water", "color": Color("4aa8ff")},
 	"food": {"name": "Food", "color": Color("e8d04a")},
-	"ore": {"name": "Ore", "color": Color("b8c4d8")},
+	"iron_ore": {"name": "Iron ore", "color": Color("a5552a")},
+	"copper_ore": {"name": "Copper ore", "color": Color("3f9c82")},
+	"silver_ore": {"name": "Silver ore", "color": Color("b8c4d8")},
+	"silicon": {"name": "Silicon", "color": Color("ffb860")},
+	"iron": {"name": "Iron", "color": Color("6c7686")},
+	"copper": {"name": "Copper", "color": Color("d9774a")},
+	"silver": {"name": "Silver", "color": Color("e4ecf8")},
 }
-const START_STOCK := {"wood": 300, "water": 100, "food": 150, "ore": 0}
+const METALS := ["iron", "copper", "silver"]   # in the order of the ore_1..3 textures
+const SMELT_RATE := 1.0      # ore per second each foundry turns into metal
+const ORE_PER_WOOD := 4      # the furnace burns 1 wood for this much ore
+const START_STOCK := {"wood": 300, "water": 100, "food": 150, "iron_ore": 0, "copper_ore": 0, "silver_ore": 0, "iron": 0, "copper": 0, "silver": 0, "silicon": 0}
 const CARRY_MAX := 10.0                      # what one worker carries before walking back
-const GATHER_RATE := {"wood": 1.5, "water": 2.5, "food": 1.2, "ore": 1.0}   # units per second
+const GATHER_RATE := {"wood": 1.5, "water": 2.5, "food": 1.2, "iron_ore": 1.0, "copper_ore": 1.0, "silver_ore": 1.0, "silicon": 1.0}   # units per second
 const HUT_BOOST := 1.5                       # a lumber or mining hut speeds up gathering nearby
 const HUT_RANGE := 450.0                     # ... within this many pixels (about 10 tiles)
-const EXTRA_COSTS := {"cable": {"ore": 1}, "emp": {"ore": 40}}   # things that are not in BUILDINGS
-const LOCKED_KINDS := ["cable", "emp"]       # besides BUILDINGS entries with "needs_ore"
-# What workers can build. The first five are always open; the rest unlock once you have delivered some ore.
+const EXTRA_COSTS := {"cable": {"copper": 1}, "emp": {"iron": 20, "copper": 20}}   # things that are not in BUILDINGS
+const LOCKED_KINDS := ["cable", "emp"]       # besides BUILDINGS entries with "needs_metal"
+# What workers can build. The first six are always open; the rest unlock once a foundry has made some metal.
 # Hotkeys are 1-9, then 0.
 const WORK_FPS := 9.0                 # swings per second x 8 frames
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 hut takes 6 s)
-const BUILD_MENU := ["depot", "house", "farm", "lumber", "mine", "solar", "cable", "station", "data", "repeater", "shop", "emp"]
+const BUILD_MENU := ["depot", "house", "farm", "lumber", "mine", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp"]
 const BUILD_NAMES := {"solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
-	"repeater": "Repeater", "shop": "Machine shop", "town": "Town center", "depot": "Storage depot",
-	"house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut"}
+	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
+	"house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut", "foundry": "Foundry"}
 const BUILD_ICONS := {"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
 	"station": "res://assets/buildings/energy_station_128.png", "data": "res://assets/buildings/data_center_128.png",
-	"emp": "res://assets/buildings/emp_bomb_64.png", "repeater": "res://assets/buildings/repeater_64.png",
+	"emp": "res://assets/buildings/emp_bomb_64.png", "charger": "res://assets/buildings/charger_64.png", "repeater": "res://assets/buildings/repeater_64.png",
 	"shop": "res://assets/buildings/machine_shop_128.png", "town": "res://assets/buildings/town_center_192.png",
 	"depot": "res://assets/buildings/depot_128.png", "house": "res://assets/buildings/house_128.png",
 	"farm": "res://assets/buildings/farm_128.png", "lumber": "res://assets/buildings/lumber_hut_128.png",
-	"mine": "res://assets/buildings/mining_hut_128.png"}
+	"mine": "res://assets/buildings/mining_hut_128.png",
+	"foundry": "res://assets/buildings/foundry_128.png"}
 
 const MAX_PLAYERS := 8
 const CHANNEL_HALF := 6.5         # half the width of a strait, in tiles. Tank range is about 5 tiles.
@@ -103,6 +119,9 @@ const DEPOSITS := {
 		"textures": ["res://assets/resources/ore_1_64.png", "res://assets/resources/ore_2_64.png", "res://assets/resources/ore_3_64.png"]},
 	"tree": {"name": "Tree", "resource": "Wood", "key": "wood", "unit": "", "amount": 30, "size": 1, "anchor": Vector2(32, 53), "gap": 0, "clear": 8.0, "count": 100, "groves": 55, "per": 16, "radius": 6.0, "color": Color("1f6b2a"), "biomes": ["meadow"],
 		"textures": ["res://assets/resources/tree_1_64.png", "res://assets/resources/tree_2_64.png", "res://assets/resources/tree_3_64.png"]},
+	# listed last so adding it did not move the trees and ore veins
+	"silicon": {"name": "Silicon deposit", "resource": "Silicon", "key": "silicon", "unit": "", "amount": 150, "size": 1, "anchor": Vector2(32, 53), "gap": 0, "clear": 10.0, "count": 8, "groves": 8, "per": 5, "radius": 3.0, "color": Color("ffb860"),
+		"textures": ["res://assets/resources/silicon_64.png"]},
 }
 const DEPOSIT_SEED := 20261219
 
@@ -123,17 +142,19 @@ const SIDES := {
 
 # anchor = the pixel in the image that sits on the ground point
 const BUILDINGS := {
-	"solar": {"texture": "res://assets/buildings/solar_panel_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 80, "gen": 300.0, "cost": {"wood": 20, "ore": 20}, "needs_ore": true},
-	"station": {"texture": "res://assets/buildings/energy_station_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "battery_wh": 10000.0, "max_w": 2000.0, "cost": {"wood": 40, "ore": 60}, "needs_ore": true},
-	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 800.0, "cost": {"wood": 60, "ore": 80}, "needs_ore": true},
-	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "ore": 60}, "needs_ore": true},
-	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"ore": 25}, "needs_ore": true},
+	"solar": {"texture": "res://assets/buildings/solar_panel_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 80, "gen": 300.0, "cost": {"wood": 20, "silicon": 10, "silver": 10, "copper": 10}, "needs_metal": true},
+	"station": {"texture": "res://assets/buildings/energy_station_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "battery_wh": 10000.0, "max_w": 2000.0, "cost": {"wood": 40, "iron": 30, "copper": 30}, "needs_metal": true},
+	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 800.0, "cost": {"wood": 60, "iron": 40, "copper": 40}, "needs_metal": true},
+	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "iron": 60}, "needs_metal": true},
+	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"iron": 10, "copper": 15}, "needs_metal": true},
+	"charger": {"texture": "res://assets/buildings/charger_64.png", "anchor": Vector2(32, 53), "size": 1, "hp": 120, "load": 300.0, "cost": {"wood": 20, "iron": 20, "copper": 15}, "needs_metal": true},
 	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human"], "pop": 6},
 	"depot": {"texture": "res://assets/buildings/depot_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 200, "cost": {"wood": 60}, "dropoff": true},
 	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human"], "pop": 4},
 	"farm": {"texture": "res://assets/buildings/farm_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
 	"lumber": {"texture": "res://assets/buildings/lumber_hut_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "dropoff": true, "accepts": ["wood"], "boost": "wood"},
-	"mine": {"texture": "res://assets/buildings/mining_hut_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 180, "cost": {"wood": 60}, "dropoff": true, "accepts": ["ore"], "boost": "ore"},
+	"mine": {"texture": "res://assets/buildings/mining_hut_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 180, "cost": {"wood": 60}, "dropoff": true, "accepts": ["iron_ore", "copper_ore", "silver_ore", "silicon"], "boost": "ore"},
+	"foundry": {"texture": "res://assets/buildings/foundry_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "cost": {"wood": 60, "iron_ore": 20}, "dropoff": true, "accepts": ["iron_ore", "copper_ore", "silver_ore"], "smelts": true},
 }
 const CABLE_ANCHOR := Vector2(32, 40)
 
@@ -141,15 +162,15 @@ const CABLE_ANCHOR := Vector2(32, 40)
 const UNITS := {
 	"human": {"name": "Worker", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
 		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 55.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
-	"cyborg": {"name": "Cyborg", "cost_res": {"ore": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
-	"dog": {"name": "Robot dog", "cost_res": {"ore": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
-	"tank": {"name": "Tank", "cost_res": {"ore": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
+	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
+	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
+	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
 		"turret": {"texture": "res://assets/units/tank_turret_sheet.png", "anchor": Vector2(80, 91)}, "turn_speed": 7.0,
 		"muzzles": [Vector2(0.0, 0.9), Vector2(20.7, -1.2), Vector2(38.2, -7.1), Vector2(50.0, -15.8), Vector2(54.1, -26.2), Vector2(50.0, -36.5), Vector2(38.2, -45.3), Vector2(20.7, -51.1), Vector2(-0.0, -53.2), Vector2(-20.7, -51.1), Vector2(-38.2, -45.3), Vector2(-50.0, -36.5), Vector2(-54.1, -26.2), Vector2(-50.0, -15.8), Vector2(-38.2, -7.1), Vector2(-20.7, -1.2)],
 		 "shadow": "res://assets/units/tank_shadow_96.png", "hp": 300, "damage": 25, "range": 220.0, "cooldown": 1.4},
-	"drone1": {"name": "Drone Mk I", "cost_res": {"ore": 40, "wood": 20}, "icon": "res://assets/units/drone_level1_64.png", "cost": 400.0, "build_time": 8.0, "texture": "res://assets/units/drone_level1_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 60, "damage": 5, "range": 140.0, "cooldown": 0.5},
-	"drone2": {"name": "Drone Mk II", "cost_res": {"ore": 70, "wood": 30}, "icon": "res://assets/units/drone_level2_64.png", "cost": 700.0, "build_time": 12.0, "texture": "res://assets/units/drone_level2_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 80, "damage": 8, "range": 140.0, "cooldown": 0.5},
-	"drone3": {"name": "Drone Mk III", "cost_res": {"ore": 110, "wood": 40}, "icon": "res://assets/units/drone_level3_64.png", "cost": 1000.0, "build_time": 16.0, "texture": "res://assets/units/drone_level3_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 100, "damage": 12, "range": 140.0, "cooldown": 0.5},
+	"drone1": {"name": "Drone Mk I", "cost_res": {"iron": 40, "wood": 20}, "icon": "res://assets/units/drone_level1_64.png", "cost": 400.0, "build_time": 8.0, "texture": "res://assets/units/drone_level1_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 60, "damage": 5, "range": 140.0, "cooldown": 0.5},
+	"drone2": {"name": "Drone Mk II", "cost_res": {"iron": 70, "wood": 30}, "icon": "res://assets/units/drone_level2_64.png", "cost": 700.0, "build_time": 12.0, "texture": "res://assets/units/drone_level2_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 80, "damage": 8, "range": 140.0, "cooldown": 0.5},
+	"drone3": {"name": "Drone Mk III", "cost_res": {"iron": 110, "wood": 40}, "icon": "res://assets/units/drone_level3_64.png", "cost": 1000.0, "build_time": 16.0, "texture": "res://assets/units/drone_level3_64.png", "anchor": Vector2(32, 53), "speed": 80.0, "shadow": "res://assets/units/drone_shadow_64.png", "flies": true, "hp": 100, "damage": 12, "range": 140.0, "cooldown": 0.5},
 }
 
 
@@ -222,6 +243,7 @@ class Unit:
 	var drop_target = null    # the building it is walking to
 	var work_tool := ""       # which work sheet is showing ("" = the normal walk sheet)
 	var build_site = null     # the construction site it is working on (gather_state "bgo" or "build")
+	var build_queue: Array = []  # sites to build after this one, oldest first
 	var hp := 100.0
 	var max_hp := 100.0
 	var dead := false
@@ -246,7 +268,8 @@ var biome_noise := FastNoiseLite.new()
 var water_depth := {}   # cell -> 1 (shallows) .. n (deep) for every water tile
 var player_count := 1
 var stock: Array[Dictionary] = []      # resources per player
-var ore_unlocked: Array[bool] = []     # per player: has delivered ore, so the power and machine buildings are open
+var smelt := {}                        # foundry -> {"progress": ore worked so far, "fuel": ore left per wood}
+var metal_unlocked: Array[bool] = []     # per player: has smelted metal, so the power and machine buildings are open
 var building_cells := {}               # building Sprite2D -> Array of the cells it covers
 var town_queue := {}                   # town center Sprite2D -> Array of {kind, progress}
 var selected_building: Sprite2D = null
@@ -290,6 +313,7 @@ var camera: Camera2D
 var help: Label
 var minimap: Control
 var fx_layer: Node2D
+var order_marks: Array[Dictionary] = []  # rings that confirm a right-click: {pos, follow, radius, color, age}
 var projectiles: Array[Dictionary] = []  # {pos, target, damage, color, size}
 var building_hp := {}  # building Sprite2D -> {hp, max, bar, aim, kind, light}
 var battery := {}      # energy station Sprite2D -> stored watt-hours
@@ -504,7 +528,9 @@ func _scatter_deposits() -> void:
 		for region in regions:
 			var groves := 0
 			var grove_tries := 0
-			while groves < roundi(float(info.get("groves", 0)) / regions) and grove_tries < 600:
+			# ore veins take turns between the metals, so every region gets all three
+			var least := 3 if kind == "ore" else 0
+			while groves < maxi(least, roundi(float(info.get("groves", 0)) / regions)) and grove_tries < 600:
 				grove_tries += 1
 				var center := Vector2(rng.randi_range(MAP_MIN + 8, MAP_MIN + MAP_SIZE - 9), rng.randi_range(MAP_MIN + 8, MAP_MIN + MAP_SIZE - 9))
 				var center_cell := Vector2i(center.round())
@@ -513,14 +539,23 @@ func _scatter_deposits() -> void:
 				groves += 1
 				for k in int(info.per):
 					var spot: Vector2 = center + Vector2.from_angle(rng.randf() * TAU) * float(info.radius) * sqrt(rng.randf())
-					_try_deposit(kind, Vector2i(spot.round()), rng)
+					_try_deposit(kind, Vector2i(spot.round()), rng, (groves - 1) % 3 if kind == "ore" else -1)
 			var placed := 0
 			var tries := 0
-			while placed < roundi(float(info.count) / regions) and tries < 4000:
+			while placed < maxi(least, roundi(float(info.count) / regions)) and tries < 4000:
 				tries += 1
 				var cell := Vector2i(rng.randi_range(MAP_MIN + 2, MAP_MIN + MAP_SIZE - 6), rng.randi_range(MAP_MIN + 2, MAP_MIN + MAP_SIZE - 6))
-				if region_of(cell) == region and _try_deposit(kind, cell, rng):
+				if region_of(cell) == region and _try_deposit(kind, cell, rng, placed % 3 if kind == "ore" else -1):
 					placed += 1
+	# plus one small silicon patch just outside every base, so it is easy to find
+	for region in regions:
+		var angle := rng.randf() * TAU
+		for tries in 200:
+			var center: Vector2 = Vector2(starts[region]) + Vector2.from_angle(angle + tries * 0.4) * (float(DEPOSITS.silicon.clear) + 3.0)
+			if _try_deposit("silicon", Vector2i(center.round()), rng):
+				for offset in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1)]:
+					_try_deposit("silicon", Vector2i(center.round()) + offset, rng)
+				break
 
 
 func make_lakes(rng: RandomNumberGenerator) -> void:
@@ -601,19 +636,24 @@ func _biome_allows(info: Dictionary, cell: Vector2i) -> bool:
 	return not info.has("biomes") or info.biomes.has(biome_at(cell))
 
 
-func _try_deposit(kind: String, cell: Vector2i, rng: RandomNumberGenerator) -> bool:
+func _try_deposit(kind: String, cell: Vector2i, rng: RandomNumberGenerator, metal := -1) -> bool:
 	var info: Dictionary = DEPOSITS[kind]
 	if start_distance(cell) < info.clear or not _biome_allows(info, cell):
 		return false
 	for c in footprint(cell - Vector2i(info.gap, info.gap), info.size + 2 * info.gap):
 		if not in_map(c) or deposits.has(c) or occupied.has(c):
 			return false
-	var texture: String = info.textures[rng.randi_range(0, info.textures.size() - 1)]
+	var variant: int = rng.randi_range(0, info.textures.size() - 1) if metal < 0 else metal
+	var texture: String = info.textures[variant]
 	var sprite := _make_sprite(load(texture), info.anchor)
 	var shift: float = (info.size - 1) / 2.0
 	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
 	object_layer.add_child(sprite)
 	var data := {"kind": kind, "amount": info.amount, "max": info.amount, "sprite": sprite}   # shared by every cell of this deposit
+	if kind == "ore":
+		data.metal = METALS[variant]
+		data.name = "%s vein" % METALS[variant].capitalize()
+		data.resource = "%s ore" % METALS[variant].capitalize()
 	for c in footprint(cell, info.size):
 		deposits[c] = data
 		grid.set_point_solid(c, true)
@@ -654,10 +694,10 @@ func start_game(count: int) -> void:
 	make_channels()
 	_scatter_deposits()
 	stock.clear()
-	ore_unlocked.clear()
+	metal_unlocked.clear()
 	for p in starts.size():
 		stock.append(START_STOCK.duplicate())
-		ore_unlocked.append(false)
+		metal_unlocked.append(false)
 	# everyone starts with a town center and a few human workers, and builds the rest
 	for p in starts.size():
 		for offset in [Vector2i(2, 2), Vector2i(-5, 2), Vector2i(2, -5), Vector2i(-5, -5), Vector2i(5, 0), Vector2i(0, 5)]:
@@ -749,7 +789,7 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 	if not can_place(kind, cell):
 		return false
 	if not free and is_locked(player, kind):
-		show_notice("%s is locked: deliver some ore first (build a mining hut)" % BUILD_NAMES[kind])
+		show_notice("%s is locked: smelt some metal first (build a foundry)" % BUILD_NAMES[kind])
 		return false
 	if not free:
 		var cost := cost_of(kind)
@@ -826,10 +866,34 @@ func _start_site(kind: String, cell: Vector2i, player: int) -> void:
 			unit.path.clear()
 	if player == 0:
 		for unit in selected_workers():
-			order_build(unit, site)
+			if _is_building(unit):
+				unit.build_queue.append(site)   # finish the earlier ones first
+				unit.gather_tries = 0           # its route was just cleared, so start counting again
+			else:
+				order_build(unit, site)
 
 
+func _is_building(unit: Unit) -> bool:
+	return (unit.gather_state == "bgo" or unit.gather_state == "build") and unit.build_site != null and not unit.build_site.done
+
+
+# Move on to the oldest queued site that still needs work and can be reached.
+func _next_build(unit: Unit) -> void:
+	unit.gather_state = ""
+	unit.build_site = null
+	while unit.gather_state == "" and not unit.build_queue.is_empty():
+		var site: Dictionary = unit.build_queue.pop_front()
+		if not site.done:
+			_head_to_site(unit, site)
+
+
+# A fresh build order, replacing whatever was queued.
 func order_build(unit: Unit, site: Dictionary) -> void:
+	unit.build_queue.clear()
+	_head_to_site(unit, site)
+
+
+func _head_to_site(unit: Unit, site: Dictionary) -> void:
 	unit.target = null
 	unit.gather_kind = ""
 	unit.build_site = site
@@ -892,7 +956,7 @@ func _animate_work(unit: Unit) -> void:
 	elif unit.gather_state == "work" and unit.path.is_empty():
 		if unit.gather_kind == "wood":
 			tool = "chop"
-		elif unit.gather_kind == "ore":
+		elif unit.gather_kind.ends_with("_ore") or unit.gather_kind == "silicon":
 			tool = "hammer"
 	if tool == unit.work_tool and tool == "":
 		return
@@ -915,8 +979,7 @@ func _animate_work(unit: Unit) -> void:
 func update_build(unit: Unit, delta: float) -> void:
 	var site = unit.build_site
 	if site == null or site.done:
-		unit.gather_state = ""
-		unit.build_site = null
+		_next_build(unit)
 		return
 	if unit.gather_state == "bgo":
 		if not unit.path.is_empty():
@@ -928,8 +991,7 @@ func update_build(unit: Unit, delta: float) -> void:
 		else:
 			unit.gather_tries += 1
 			if unit.gather_tries > 4 or not _approach_site(unit, site):
-				unit.gather_state = ""
-				unit.build_site = null
+				_next_build(unit)
 		return
 	# "build": swing the hammer
 	if not _beside_site(unit, site):
@@ -1218,6 +1280,8 @@ func solve_grid(comp: Array[Vector2i]) -> void:
 			spread(volt, queue, inside, relay_input, active, true)
 			queue.clear()
 
+	var fed := panel_signal(bcells, inside)
+
 	# what each machine draws, including the watts lost on the way to it
 	var draw := 0.0
 	var useful := 0.0
@@ -1232,7 +1296,7 @@ func solve_grid(comp: Array[Vector2i]) -> void:
 		if info.has("battery_wh"):
 			stations.append(b)
 			var stored: float = battery.get(b, 0.0)
-			if stored < info.battery_wh - 0.01:
+			if fed.has(b) and stored < info.battery_wh - 0.01:
 				room.append(b)
 				room_w += info.max_w
 			if stored > 0.0:
@@ -1271,8 +1335,51 @@ func solve_grid(comp: Array[Vector2i]) -> void:
 		if not power_info.has(b):
 			power_info[b] = {"state": "grid"}
 		power_info[b].grid = grid
+		if BUILDINGS[building_hp[b].kind].has("battery_wh"):
+			power_info[b].fed = fed.has(b)
 	for c in comp:
 		cell_voltage[c] = volt.get(c, 0.0)
+
+
+# Which energy stations get a usable signal that started at a solar panel. Only those
+# can charge. Repeaters pass it on, and so does a fed station that has charge in it,
+# but a station can never feed itself.
+func panel_signal(bcells: Dictionary, inside: Dictionary) -> Dictionary:
+	var volt := {}
+	var queue: Array[Vector2i] = []
+	for b in bcells:
+		if BUILDINGS[building_hp[b].kind].has("gen"):
+			for c in bcells[b]:
+				volt[c] = 1.0
+				queue.append(c)
+	var relay_input := {}
+	var active := {}
+	var fed := {}
+	spread(volt, queue, inside, relay_input, active, false)
+	var changed := true
+	while changed:
+		changed = false
+		queue.clear()
+		for rb in relay_input:
+			if not active.has(rb) and relay_input[rb] >= MIN_VOLTAGE:
+				active[rb] = true
+				changed = true
+				for c in bcells[rb]:
+					volt[c] = 1.0
+					queue.append(c)
+		for b in bcells:
+			if fed.has(b) or not BUILDINGS[building_hp[b].kind].has("battery_wh"):
+				continue
+			if not bcells[b].any(func(c): return volt.get(c, 0.0) >= MIN_VOLTAGE):
+				continue
+			fed[b] = true
+			changed = true
+			if battery.get(b, 0.0) > 0.0:
+				for c in bcells[b]:
+					volt[c] = 1.0
+					queue.append(c)
+		spread(volt, queue, inside, relay_input, active, true)
+	return fed
 
 
 # Push the signal out from the cells already in the queue. When revive_only is set
@@ -1338,6 +1445,8 @@ func tick_power(delta: float) -> void:
 			var wh: float = g.charge / g.room.size() * step
 			for b in g.room:
 				if battery.has(b):
+					if battery[b] <= 0.0 and wh > 0.0:
+						power_dirty = true  # has charge now: becomes a source
 					battery[b] = minf(battery_cap(b), battery[b] + wh)
 					if battery[b] >= battery_cap(b) - 0.01:
 						power_dirty = true  # full: stop charging
@@ -1351,6 +1460,25 @@ func tick_power(delta: float) -> void:
 	for b in battery:
 		if building_hp.has(b) and building_hp[b].has("light"):
 			building_hp[b].light.fill = battery[b] / battery_cap(b)
+
+
+# Powered charging stations repair their owner's robots nearby. A brownout slows them.
+func tick_chargers(delta: float) -> void:
+	for b in building_hp:
+		var data: Dictionary = building_hp[b]
+		if data.kind != "charger":
+			continue
+		var pi: Dictionary = power_info.get(b, {"state": "dead"})
+		if pi.state == "dead":
+			continue
+		for unit in units:
+			if unit.info.get("builder", false) or unit.player != data.player or unit.hp >= unit.max_hp:
+				continue   # workers are human, so they do not charge
+			var offset: Vector2 = unit.node.position - b.position
+			if Vector2(offset.x, offset.y * 2.0).length() > CHARGE_RANGE:
+				continue
+			unit.hp = minf(unit.max_hp, unit.hp + CHARGE_RATE * pi.ratio * delta)
+			unit.bar.ratio = unit.hp / unit.max_hp
 
 
 func fmt_w(w: float) -> String:
@@ -1416,7 +1544,7 @@ func describe_at(point: Vector2) -> String:
 		if lift == 0.0 and deposits.has(cell):
 			var d: Dictionary = deposits[cell]
 			var info: Dictionary = DEPOSITS[d.kind]
-			return "%s\n%s: %d %s" % [d.get("name", info.name), info.resource, d.amount, info.unit] + ("\n" + BIOMES[biome_at(cell)].name if d.kind == "tree" or d.kind == "ore" else "")
+			return "%s\n%s: %d %s" % [d.get("name", info.name), d.get("resource", info.resource), d.amount, info.unit] + ("\n" + BIOMES[biome_at(cell)].name if d.kind == "tree" or d.kind == "ore" else "")
 	return ""
 
 
@@ -1447,11 +1575,17 @@ func describe_building(b: Sprite2D) -> String:
 				line = "Full"
 			elif full <= 0.0:
 				line = "Empty"
+			if full < info.battery_wh - 0.01 and not pi.get("fed", false):
+				line += "\nNot charging: needs %d%% signal from a solar panel" % roundi(MIN_VOLTAGE * 100.0)
 			return "Energy station (battery)\nStored %s / %s  (%s)\nCan give or take up to %s\n%s" % [fmt_wh(full), fmt_wh(info.battery_wh), line, fmt_w(info.max_w), health]
 		"data":
 			return "Data center\n" + load_text(info, pi) + "\n" + health
+		"charger":
+			return "Charging station\n" + load_text(info, pi) + "\nRepairs your robots standing next to it\n" + health
 		"shop":
 			return "Machine shop\n" + load_text(info, pi) + "\nClick it to build robots\n" + health
+		"foundry":
+			return "Foundry\nTurns your ore into metal, burning 1 wood per %d ore\nWorkers can drop ore off here\n" % ORE_PER_WOOD + health
 		"town":
 			return "Town center\nWorkers drop everything off here (houses %d)\nClick it to train workers\n" % info.pop + health
 		"house":
@@ -1743,8 +1877,8 @@ func show_notice(text: String) -> void:
 
 
 func is_locked(player: int, kind: String) -> bool:
-	var needs: bool = kind in LOCKED_KINDS or (BUILDINGS.has(kind) and BUILDINGS[kind].get("needs_ore", false))
-	return needs and not (player < ore_unlocked.size() and ore_unlocked[player])
+	var needs: bool = kind in LOCKED_KINDS or (BUILDINGS.has(kind) and BUILDINGS[kind].get("needs_metal", false))
+	return needs and not (player < metal_unlocked.size() and metal_unlocked[player])
 
 
 func pop_cap(player: int) -> int:
@@ -1769,7 +1903,7 @@ func pop_used(player: int) -> int:
 
 func _choose_build(kind: String) -> void:
 	if is_locked(0, kind):
-		show_notice("%s is locked: deliver some ore first (build a mining hut)" % BUILD_NAMES[kind])
+		show_notice("%s is locked: smelt some metal first (build a foundry)" % BUILD_NAMES[kind])
 		return
 	set_mode(kind)
 
@@ -1820,7 +1954,8 @@ func deposit_cell_at(point: Vector2) -> Vector2i:
 
 
 func deposit_key(cell: Vector2i) -> String:
-	return DEPOSITS[deposits[cell].kind].key
+	var d: Dictionary = deposits[cell]
+	return d.metal + "_ore" if d.has("metal") else DEPOSITS[d.kind].key
 
 
 func _has_stuff(cell: Vector2i, key: String) -> bool:
@@ -1912,7 +2047,7 @@ func _resume_gather(unit: Unit) -> void:
 		unit.gather_state = ""
 		return
 	if not _has_stuff(unit.gather_cell, unit.gather_kind):
-		var next := _find_deposit_near(unit.gather_kind, world_to_cell(unit.node.position), 14)
+		var next := _find_deposit_near(unit.gather_kind, unit.gather_cell, 14)   # near the last one, not the depot
 		if next == NO_CELL:
 			unit.gather_state = ""
 			return
@@ -1960,7 +2095,7 @@ func _accepts(kind: String, resource: String) -> bool:
 func _boost(unit: Unit) -> float:
 	for b in building_hp:
 		var data: Dictionary = building_hp[b]
-		if data.player == unit.player and BUILDINGS[data.kind].get("boost", "") == unit.gather_kind and b.position.distance_to(unit.node.position) < HUT_RANGE:
+		if data.player == unit.player and (BUILDINGS[data.kind].get("boost", "") == unit.gather_kind or (BUILDINGS[data.kind].get("boost", "") == "ore" and (unit.gather_kind.ends_with("_ore") or unit.gather_kind == "silicon"))) and b.position.distance_to(unit.node.position) < HUT_RANGE:
 			return HUT_BOOST
 	return 1.0
 
@@ -2054,16 +2189,46 @@ func update_gather(unit: Unit, delta: float) -> void:
 				return
 			if _adjacent_dropoff(unit):
 				stock[unit.player][unit.carry_kind] = int(stock[unit.player].get(unit.carry_kind, 0)) + int(roundf(unit.carry))
-				if unit.carry_kind == "ore" and not ore_unlocked[unit.player]:
-					ore_unlocked[unit.player] = true
-					if unit.player == 0:
-						show_notice("Ore delivered! Power buildings and the machine shop are unlocked")
 				unit.carry = 0.0
 				_resume_gather(unit)
 			else:
 				unit.gather_tries += 1
 				if unit.gather_tries > 4 or not _approach_dropoff(unit):
 					unit.gather_state = ""
+
+
+# --- foundry: ore into metal ---
+
+# Every foundry works through its owner's ore stock, making whichever metal is scarcest.
+func tick_foundries(delta: float) -> void:
+	for b in building_hp:
+		var data: Dictionary = building_hp[b]
+		if not BUILDINGS[data.kind].get("smelts", false):
+			continue
+		var have: Dictionary = stock[data.player]
+		var metal := ""
+		for m in METALS:
+			if have[m + "_ore"] > 0 and (metal == "" or have[m] < have[metal]):
+				metal = m
+		var work: Dictionary = smelt.get(b, {"progress": 0.0, "fuel": 0})
+		smelt[b] = work
+		if metal == "" or (work.fuel <= 0 and have["wood"] <= 0):
+			work.progress = 0.0
+			continue
+		work.progress += SMELT_RATE * delta
+		if work.progress < 1.0:
+			continue
+		work.progress -= 1.0
+		if work.fuel <= 0:
+			have["wood"] -= 1
+			work.fuel = ORE_PER_WOOD
+		work.fuel -= 1
+		have[metal + "_ore"] -= 1
+		have[metal] += 1
+		if not metal_unlocked[data.player]:
+			metal_unlocked[data.player] = true
+			if data.player == 0:
+				show_notice("First metal smelted! Power buildings and the machine shop are unlocked")
 
 
 # --- town center: training workers ---
@@ -2188,7 +2353,7 @@ func _rebuild_panel(key: String) -> void:
 			var kind: String = BUILD_MENU[i]
 			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind))]
 			if is_locked(0, kind):
-				hover += "\nLOCKED: deliver some ore first (build a mining hut)"
+				hover += "\nLOCKED: smelt some metal first (build a foundry)"
 			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
 			panel_build_buttons[kind] = _panel_button(label, load(BUILD_ICONS[kind]), hover, _choose_build.bind(kind))
 	elif key.begins_with("b") and selected_building != null and building_hp.has(selected_building):
@@ -2210,17 +2375,16 @@ func update_command_panel(delta: float) -> void:
 	if panel_timer > 0.0:
 		return
 	panel_timer = 0.12
-	var lines: PackedStringArray = []
-	for key in RESOURCES:
-		lines.append("%s %d" % [RESOURCES[key].name, int(stock[0].get(key, 0))])
-	lines.append("Pop %d/%d" % [pop_used(0), pop_cap(0)])
-	res_label.text = "     ".join(lines)
+	var have: Dictionary = stock[0]
+	res_label.text = "Wood %d     Water %d     Food %d     Pop %d/%d\nIron %d     Copper %d     Silver %d\nOre:  iron %d   copper %d   silver %d   |   Silicon %d" % [
+		have.wood, have.water, have.food, pop_used(0), pop_cap(0), have.iron, have.copper, have.silver,
+		have.iron_ore, have.copper_ore, have.silver_ore, have.silicon]
 	var workers := selected_workers()
 	var key := ""
 	if selected_building != null and building_hp.has(selected_building):
 		key = "b%d" % selected_building.get_instance_id()
 	elif not workers.is_empty():
-		key = "w1" if ore_unlocked[0] else "w0"
+		key = "w1" if metal_unlocked[0] else "w0"
 	if key != panel_key:
 		panel_key = key
 		_rebuild_panel(key)
@@ -2253,7 +2417,7 @@ func update_command_panel(delta: float) -> void:
 		var text := "Health %d / %d" % [roundi(data.hp), roundi(data.max)]
 		if info.get("dropoff", false):
 			var acc: Array = info.get("accepts", [])
-			text += "\nWorkers drop %s off here." % (" and ".join(acc) if not acc.is_empty() else "everything")
+			text += "\nWorkers drop %s off here." % ((("ore and silicon" if acc.has("silicon") else "ore") if acc.has("iron_ore") else " and ".join(acc)) if not acc.is_empty() else "everything")
 		if info.has("pop"):
 			text += "\nHouses %d people (population %d / %d)" % [info.pop, pop_used(data.player), pop_cap(data.player)]
 		var queue: Array = town_queue.get(selected_building, [])
@@ -2523,6 +2687,7 @@ func _draw_projectiles() -> void:
 		fx_layer.draw_rect(Rect2(-length / 2.0, -thick / 2.0, length, thick), shot.color)
 		fx_layer.draw_rect(Rect2(-length / 2.0 + 1.0, -0.5, length - 2.0, 1.0), Color("ffb0b0"))
 	fx_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_order_marks()
 
 
 # The area of the screen a unit takes up, for clicking and box selecting.
@@ -2607,8 +2772,8 @@ func set_mode(new_mode: String) -> void:
 
 func _update_help() -> void:
 	var names := {"select": "Select", "solar": "Solar panel", "cable": "Cable",
-		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select" % [names[mode], emp_level]
+		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "lumber": "Lumber hut", "mine": "Mining hut", "foundry": "Foundry", "remove": "Remove"}
+	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore, silicon or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select" % [names[mode], emp_level]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2741,10 +2906,14 @@ func _right_click(point: Vector2) -> void:
 	var spot := deposit_cell_at(point)
 	if spot != NO_CELL:
 		var sent := false
+		var going := false
 		for unit in selection:
 			if unit.info.get("gatherer", false):
 				order_gather(unit, spot)
 				sent = true
+				going = going or unit.gather_state != ""
+		if going:
+			mark_order(cell_to_world(Vector2(spot)), 22.0, MARK_GATHER)
 		if sent:
 			return
 	var depot := building_at(point)
@@ -2755,25 +2924,65 @@ func _right_click(point: Vector2) -> void:
 				order_dropoff(unit, depot)
 				dropped = true
 		if dropped:
+			mark_order(depot.position, 32.0 * BUILDINGS[building_hp[depot].kind].size, MARK_GATHER)
 			return
 	var victim = target_at(point)
 	if victim != null:
+		var aimed := false
 		for unit in selection:
 			if unit != victim:
 				unit.gather_state = ""
 				unit.target = victim
 				unit.repath = 0.0
+				aimed = true
+		if aimed:
+			if victim is Unit:
+				mark_order(victim.node.position, 20.0, MARK_ATTACK, victim)
+			else:
+				mark_order(victim.position, 32.0 * BUILDINGS[building_hp[victim].kind].size, MARK_ATTACK)
 		return
 	# several units get their own spot, so they do not all pile onto one cell
 	var order: Array[Unit] = selection.duplicate()
 	order.sort_custom(func(a: Unit, b: Unit) -> bool:
 		return a.node.position.distance_to(point) < b.node.position.distance_to(point))
 	var spots := spread_cells(world_to_cell(point), order.size())
+	var moving := false
 	for i in order.size():
 		order[i].target = null
 		order[i].gather_state = ""
-		if not spots.is_empty():
-			order_move(order[i], spots[mini(i, spots.size() - 1)])
+		if not spots.is_empty() and order_move(order[i], spots[mini(i, spots.size() - 1)]):
+			moving = true
+	if moving:
+		mark_order(point, 14.0, MARK_MOVE)
+
+
+# A ring that closes in on whatever was ordered. "follow" keeps it on a moving unit.
+func mark_order(pos: Vector2, radius: float, color: Color, follow: Unit = null) -> void:
+	order_marks.append({"pos": pos, "follow": follow, "radius": radius, "color": color, "age": 0.0})
+
+
+func update_order_marks(delta: float) -> void:
+	for i in range(order_marks.size() - 1, -1, -1):
+		var mark := order_marks[i]
+		mark.age += delta
+		if mark.follow != null and not mark.follow.dead:
+			mark.pos = mark.follow.node.position
+		if mark.age >= MARK_TIME:
+			order_marks.remove_at(i)
+
+
+func _draw_order_marks() -> void:
+	for mark in order_marks:
+		var t: float = mark.age / MARK_TIME
+		var radius: float = mark.radius * (1.0 + maxf(0.0, 1.0 - t * 2.5))   # shrinks onto the spot, then holds
+		var color: Color = mark.color
+		color.a = clampf((1.0 - t) * 2.0, 0.0, 1.0)   # fades out in the second half
+		var ring := PackedVector2Array()
+		for i in 25:
+			var angle := TAU * i / 24.0
+			ring.append(mark.pos + Vector2(cos(angle), sin(angle) * 0.5) * radius)
+		fx_layer.draw_polyline(ring, Color(0, 0, 0, color.a * 0.7), 3.5)
+		fx_layer.draw_polyline(ring, color, 1.5)
 
 
 # The cell itself and then rings of free cells around it.
@@ -2810,6 +3019,8 @@ func _process(delta: float) -> void:
 	if power_dirty:
 		recompute_power()
 	tick_power(delta)
+	tick_chargers(delta)
+	tick_foundries(delta)
 	update_production(delta)
 	update_town_production(delta)
 	update_command_panel(delta)
@@ -2833,6 +3044,7 @@ func _process(delta: float) -> void:
 			unit.body.position.y = roundf(sin(clock * 3.0 + i) * DRONE_HEIGHT)
 
 	update_projectiles(delta)
+	update_order_marks(delta)
 	fx_layer.queue_redraw()
 
 	_update_emp(delta)

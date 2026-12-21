@@ -39,6 +39,6 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
 
 ## Design decisions (from the user)
 - Workers (humans) build only: storage depot, house, farm, lumber hut, mining hut. Houses hold people and train new workers.
-- Power buildings (solar, cable, station, data center, repeater, machine shop, EMP) unlock only after a player delivers metal ore.
-- The machine shop makes robots and tech, paid with gathered resources (ore, food, wood) once enough are collected.
+- Power buildings (solar, cable, station, data center, repeater, machine shop, EMP) unlock only after a player's foundry smelts its first metal (iron, copper or silver).
+- The machine shop makes robots and tech, paid with gathered resources (iron, food, wood) once enough are collected.
 - Cyborgs should be able to do everything humans do (build, gather) but faster, since they are half robot. Not built yet.
