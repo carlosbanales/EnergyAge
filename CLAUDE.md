@@ -7,6 +7,8 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
 ## Layout
 - `game/` Godot project (run `godot -e --path game` to edit, `godot --path game` to play)
   - `main.gd` (~1600 lines) holds nearly all game logic; `main.tscn` is a minimal scene
+  - `title_screen.gd` menu and night scene, `demos.gd` playable demo scenes, `settings.gd` saved settings,
+    `pause_menu.gd` Esc menu, `pixel_text.gd` block letters (A-Z only)
   - `assets/{buildings,units,cables,effects,resources}` are the only art the game loads (`res://assets/...`)
   - `tests/worker_jam.gd` headless simulation: do crowded workers keep gathering? Run it after changing
     movement or gathering code (command and settings in its header); copy it as a base for other simulations

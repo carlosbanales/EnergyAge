@@ -4,6 +4,10 @@ extends Node2D
 
 const MAP_MIN := -120
 const MAP_SIZE := 240
+const Settings := preload("res://settings.gd")
+const Demos := preload("res://demos.gd")
+const TitleScreen := preload("res://title_screen.gd")
+const PauseMenu := preload("res://pause_menu.gd")
 const PAN_SPEED := 500.0
 const WALK_FPS := 12.0
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
@@ -294,7 +298,8 @@ var river_wander := RIVER_WANDER   # shrinks as more players squeeze into the ma
 var starts: Array[Vector2i] = []   # one start cell per player; player 0 is you
 var game_started := false
 var ground_node: Node2D
-var start_menu: PanelContainer
+var title_screen: Node
+var demo = null   # the running demo (demos.gd), or null in a normal game
 var lake_noise := FastNoiseLite.new()
 var river_noise := FastNoiseLite.new()
 var mini_biome_cache: Array = []   # [polygon, colour] blocks for the minimap, built on first draw
@@ -438,7 +443,13 @@ func _ready() -> void:
 	ui.add_child(notice)
 	_build_command_panel(ui)
 	set_mode("select")
-	_build_start_menu(ui)
+	Settings.load_file()
+	Settings.apply()
+	help.visible = Settings.show_help
+	title_screen = TitleScreen.new()
+	title_screen.play.connect(start_game)
+	title_screen.demo.connect(start_demo)
+	add_child(title_screen)
 
 
 func biome_at(cell: Vector2i) -> String:
@@ -664,30 +675,18 @@ func _try_deposit(kind: String, cell: Vector2i, rng: RandomNumberGenerator, meta
 	return true
 
 
-func _build_start_menu(ui: CanvasLayer) -> void:
-	start_menu = PanelContainer.new()
-	start_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	start_menu.add_child(box)
-	var title := Label.new()
-	title.text = "Energy Age\nHow many players?  (you plus AI or other humans)\nEach one gets a region cut off by water."
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(row)
-	for n in range(1, MAX_PLAYERS + 1):
-		var button := Button.new()
-		button.text = str(n)
-		button.custom_minimum_size = Vector2(44, 44)
-		button.pressed.connect(start_game.bind(n))
-		row.add_child(button)
-	var hint := Label.new()
-	hint.text = "1 = sandbox, no water borders"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
-	ui.add_child(start_menu)
+func start_demo(id: String) -> void:
+	start_game(1)
+	help.text = Demos.info(id).caption + "\nEsc: menu"
+	help.visible = true
+	demo = Demos.new()
+	demo.setup(self, id)
+
+
+func open_pause_menu() -> void:
+	var menu := PauseMenu.new()
+	menu.quit_to_title.connect(func() -> void: get_tree().reload_current_scene())
+	add_child(menu)
 
 
 func start_game(count: int) -> void:
@@ -713,7 +712,7 @@ func start_game(count: int) -> void:
 	camera.position = cell_to_world(Vector2(starts[0]))
 	mini_biome_cache.clear()
 	minimap.visible = true
-	start_menu.queue_free()
+	title_screen.queue_free()
 	game_started = true
 
 
@@ -2826,9 +2825,11 @@ func set_mode(new_mode: String) -> void:
 
 
 func _update_help() -> void:
+	if demo != null:
+		return   # demos show their own text there
 	var names := {"select": "Select", "solar": "Solar panel", "cable": "Cable",
 		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore, silicon or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select" % [names[mode], emp_level]
+	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore, silicon or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2853,6 +2854,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if shop_menu.visible:
 					close_shop_menu()
+				elif mode == "select" and selection.is_empty() and selected_building == null:
+					open_pause_menu()   # nothing left to cancel
 				else:
 					if mode == "select":
 						selection.clear()
@@ -3069,7 +3072,7 @@ func _process(delta: float) -> void:
 		pan.y -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		pan.y += 1
-	camera.position += pan * PAN_SPEED * delta / camera.zoom.x
+	camera.position += pan * PAN_SPEED * Settings.scroll_speed * delta / camera.zoom.x
 	clamp_camera()
 	minimap.queue_redraw()
 	if power_dirty:
@@ -3085,6 +3088,8 @@ func _process(delta: float) -> void:
 		set_mode("select")   # no worker, no building
 
 	clock += delta
+	if demo != null:
+		demo.tick()
 	for i in units.size():
 		var unit := units[i]
 		update_turret(unit, delta)

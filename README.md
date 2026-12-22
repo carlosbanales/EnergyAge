@@ -15,6 +15,12 @@ No Godot needed. These are 64-bit (x86_64) builds.
   - `previews/` contact sheets and preview renders
   - `renders/` large reference renders
 
+## Title screen
+The game opens on a menu (`title_screen.gd`): single player (pick 1-8 players), multiplayer (not built yet),
+demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
+- Demos (`demos.gd`): robot battle, signal loss (why long cables need a repeater) and lumber rush.
+- Settings (`settings.gd`): fullscreen, VSync, on-screen controls text, map scroll speed. Saved between runs.
+
 ## Controls
 | Input | Action |
 |---|---|
@@ -25,7 +31,7 @@ No Godot needed. These are 64-bit (x86_64) builds.
 | Right-click a tree or water with workers selected | Gather it, carry it to the nearest town center or depot, repeat |
 | Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
-| Esc or right-click | Back to select |
+| Esc or right-click | Back to select. Esc again with nothing selected pauses, with a way back to the main menu |
 | WASD, arrows, middle drag | Scroll |
 | Mouse wheel | Zoom |
 
@@ -94,7 +100,7 @@ Art: `art_source/town_buildings.py` (town center, depot, house, farm), `art_sour
 `art_source/foundry.py` (foundry).
 
 ## Players and regions
-When the game starts you pick 1-8 players (you plus AI or other humans). Each gets a start point on a ring
+In single player you pick 1-8 players (you plus AI or other humans). Each gets a start point on a ring
 around the map centre and a region of the map: borders are the lines halfway between neighbouring starts
 (`make_starts`, `make_channels` in `main.gd`), and each border becomes a winding river 8-15 tiles wide. The map
 is bent by slow noise (`warp`, `RIVER_WANDER`, `RIVER_FREQ`) so the borders curve; fewer players means bigger bends.
