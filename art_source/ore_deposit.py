@@ -1,7 +1,7 @@
 # Builds and renders the ore deposits (rock outcrops with metal veins) for the map.
 #   blender -b --factory-startup --python art_source/ore_deposit.py
 # Output:
-#   game/assets/resources/ore_1_64.png .. ore_3_64.png   (64x64, ground point (32, 53), 1 tile)
+#   (the game sprites ore_1..3 now come from resource_options.py; these old looks are only in the preview)
 #   art_source/ore.blend                                  (all four side by side, to look at / edit)
 #   art_source/previews/ore_preview.png                    (all variants, enlarged)
 # Same camera and lights as the units (copied from cyborg.blend), so the scale matches.
@@ -146,7 +146,6 @@ for v in range(1, VARIANTS + 1):
     bpy.context.view_layer.update()
     s = render_sprite(tmp)
     sprites.append(s)
-    save(s, os.path.join(OUT_DIR, f"ore_{v}_64.png"))
 
 sheet = np.zeros((SIZE, SIZE * VARIANTS, 4), np.float32)
 sheet[...] = (0.36, 0.45, 0.27, 1)

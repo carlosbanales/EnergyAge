@@ -8,6 +8,8 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
 - `game/` Godot project (run `godot -e --path game` to edit, `godot --path game` to play)
   - `main.gd` (~1600 lines) holds nearly all game logic; `main.tscn` is a minimal scene
   - `assets/{buildings,units,cables,effects,resources}` are the only art the game loads (`res://assets/...`)
+  - `tests/worker_jam.gd` headless simulation: do crowded workers keep gathering? Run it after changing
+    movement or gathering code (command and settings in its header); copy it as a base for other simulations
   - `.godot/` is generated, never edit or commit it
 - `art_source/` Blender sources (`*.blend`), render scripts (`walk_cycle.py`, `tank_sheets.py`, `tank_lib.py`)
   - `previews/`, `renders/` reference images
@@ -38,7 +40,7 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
   disabling turrets, stolen energy). Goal: teach electricity, signal loss, and command-line basics.
 
 ## Design decisions (from the user)
-- Workers (humans) build only: storage depot, house, farm, lumber hut, mining hut. Houses hold people and train new workers.
+- Workers (humans) build only: storage depot, house, farm, foundry. There are no lumber or mining huts (removed): a nearby storage depot speeds up all gathering instead. Houses hold people and train new workers.
 - Power buildings (solar, cable, station, data center, repeater, machine shop, EMP) unlock only after a player's foundry smelts its first metal (iron, copper or silver).
 - The machine shop makes robots and tech, paid with gathered resources (iron, food, wood) once enough are collected.
 - Cyborgs should be able to do everything humans do (build, gather) but faster, since they are half robot. Not built yet.

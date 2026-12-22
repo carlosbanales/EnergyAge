@@ -1,7 +1,8 @@
 # Electric cargo rover: six wheels, glass cab, battery packs and a solar panel on the back.
 #   blender -b --factory-startup --python art_source/cargo_rover.py
 # Output:
-#   game/assets/units/cargo_rover_64.png         (64x64, ground point (32, 53); not used by the game yet)
+#   game/assets/units/cargo_rover_64.png         (64x64 icon, ground point (32, 53))
+#   game/assets/units/cargo_rover_walk.png       (9 columns: parked, then 8 driving frames; rows S SE E NE N NW W SW)
 #   art_source/previews/cargo_rover_preview.png  (top: large view; bottom: 8 directions at game size, 3x)
 #   art_source/cargo_rover.blend                 (the model, to look at / edit)
 import bpy, math, os
@@ -29,6 +30,9 @@ glow.inputs["Emission Color"].default_value = (0.02, 0.6, 0.9, 1)
 glow.inputs["Emission Strength"].default_value = 0.8
 
 
+spokes = []
+
+
 def wheel(x, y, r=0.34, width=0.28, n=16):  # axle runs along y
     for name, radius, w, mat in (("Tyre", r, width, "base"), ("Hub", r * 0.45, width + 0.06, "metal")):
         ring = [(radius * math.cos(i * math.tau / n), radius * math.sin(i * math.tau / n)) for i in range(n)]
@@ -42,6 +46,8 @@ def wheel(x, y, r=0.34, width=0.28, n=16):  # axle runs along y
         o.location, o.parent = (x, y, r), root
         o.data.materials.append(MAT[mat])
         sc.collection.objects.link(o)
+    s = box("Spoke", (x, y * 1.29, r), (r * 0.8, 0.04, 0.07), "base", 0.01)  # shows the wheel turning
+    spokes.append(s)
 
 
 def build():  # the front of the rover is +x
@@ -84,16 +90,27 @@ def paste(sheet, s, x, y, zoom):
 build()
 root.scale = (0.72, 0.72, 0.72)  # keeps the model inside the 64 px frame in every direction
 tmp = os.path.join(bpy.app.tempdir, "rover_frame.png")
+sheet = np.zeros((SIZE * 8, SIZE * 9, 4), np.float32)
 sprites = []
-for i in range(8):
-    root.rotation_euler.z = math.radians(45 * i)
-    bpy.context.view_layer.update()
-    sprites.append(render_sprite(tmp))
-save(sprites[7], os.path.join(PROJECT, "game", "assets", "units", "cargo_rover_64.png"))  # front toward the lower right
+for row in range(8):
+    root.rotation_euler.z = math.radians(45 * row - 90)  # the front is +x, so -90 faces the camera
+    for col in range(9):
+        for spoke in spokes:
+            spoke.rotation_euler.y = math.radians(22.5 * max(col - 1, 0))  # a bar repeats every 180 degrees
+        bpy.context.view_layer.update()
+        frame = render_sprite(tmp)
+        sheet[row * SIZE:(row + 1) * SIZE, col * SIZE:(col + 1) * SIZE] = frame
+        if col == 0:
+            sprites.append(frame)
+for spoke in spokes:
+    spoke.rotation_euler.y = 0
+icon = sprites[1]  # front toward the lower right
+save(sheet, os.path.join(PROJECT, "game", "assets", "units", "cargo_rover_walk.png"))
+save(icon, os.path.join(PROJECT, "game", "assets", "units", "cargo_rover_64.png"))
 
 sheet = np.zeros((SIZE * 11, SIZE * 24, 4), np.float32)
 sheet[...] = (0.36, 0.45, 0.27, 1)
-paste(sheet, sprites[7], SIZE * 8, 0, 8)
+paste(sheet, icon, SIZE * 8, 0, 8)
 for i, s in enumerate(sprites):
     paste(sheet, s, i * SIZE * 3, SIZE * 8, 3)
 save(sheet, os.path.join(HERE, "previews", "cargo_rover_preview.png"))

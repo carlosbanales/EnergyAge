@@ -1,7 +1,6 @@
-# Silicon (quartz/sand) deposit. Three looks were tried; B (sand mound with small shards) was chosen.
+# Old silicon (quartz/sand) deposit looks. The game sprite now comes from resource_options.py (silicon A, purple quartz).
 #   blender -b --factory-startup --python art_source/silicon_deposit.py
 # Output:
-#   game/assets/resources/silicon_64.png     (option B, 64x64, ground point (32, 53), 1 tile)
 #   art_source/previews/silicon_preview.png  (top: A, B, C enlarged; bottom: game size, next to the three ores)
 #   art_source/silicon.blend                 (all three side by side, to look at / edit)
 import bpy, math, os, random
@@ -84,7 +83,6 @@ for v in (1, 2, 3):
     build(v)
     bpy.context.view_layer.update()
     sprites.append(render_sprite(tmp))
-save(sprites[1], os.path.join(OUT_DIR, "silicon_64.png"))  # B is the chosen look
 
 
 def load(path):  # top-down pixels

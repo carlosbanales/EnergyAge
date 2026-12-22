@@ -130,6 +130,8 @@ const MIN_VOLTAGE := 0.5      # below this a machine will not run, and a repeate
 const TIME_SCALE := 120.0     # 1 real second = 2 minutes of battery charging
 const NEIGHBORS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const BLOCK_GIVE_UP := 1.0  # seconds blocked by a moving unit before stopping
+const WORKER_PATIENCE := 0.4  # a busy worker waits this long in a jam, then squeezes past instead of stopping
+const SQUEEZE_TIME := 1.0     # how long it may walk through its own side to get clear
 
 # Neighbour order matters: it matches the cable file names.
 const SIDES := {
@@ -158,7 +160,7 @@ const CABLE_ANCHOR := Vector2(32, 40)
 # walks = has an 8-direction walk sheet; flies = ignores buildings
 const UNITS := {
 	"human": {"name": "Worker", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
-		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 55.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
+		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
 	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
 	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
 	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
@@ -232,6 +234,7 @@ class Unit:
 	var walk_time := 0.0
 	var goal := Vector2i.ZERO # where the last order was heading
 	var blocked := 0.0        # seconds spent stuck behind another unit
+	var squeeze := 0.0        # seconds left of walking through its own side (busy workers in a jam)
 	var player := 0           # which player owns it (0 = you)
 	var gather_state := ""    # "", "go" (walking to a deposit), "work", "back" (walking to drop off)
 	var gather_kind := ""     # "wood" or "water"
@@ -1138,16 +1141,20 @@ func move_unit(unit: Unit, delta: float) -> void:
 		elif absf(heading.x) > 1.0:
 			unit.body.flip_h = heading.x < 0
 	if walks:
-		unit.walk_time += delta * WALK_FPS
+		unit.walk_time += delta * unit.info.get("walk_fps", WALK_FPS)   # faster legs for faster units
 		unit.body.frame_coords.x = 1 + int(unit.walk_time) % 8
 	var step := unit.node.position.move_toward(next, unit.info.speed * delta)
+	unit.squeeze = maxf(0.0, unit.squeeze - delta)
 	if not unit.info.get("flies", false):
 		var blocker := blocking_unit(unit, step)
 		if blocker != null:
 			if walks:
 				unit.body.frame_coords.x = 0
 			unit.blocked += delta
-			if blocker.path.is_empty():
+			if unit.gather_state != "" and unit.blocked > WORKER_PATIENCE and blocker.player == unit.player:
+				unit.squeeze = SQUEEZE_TIME   # keep the job going: slip past rather than give up
+				unit.blocked = 0.0
+			elif blocker.path.is_empty():
 				nudge_aside(blocker, unit)
 			elif unit.blocked > BLOCK_GIVE_UP:
 				unit.path.clear()  # head-on with a moving unit: stop here
@@ -1164,6 +1171,8 @@ func move_unit(unit: Unit, delta: float) -> void:
 func blocking_unit(unit: Unit, pos: Vector2) -> Unit:
 	for other in units:
 		if other == unit or other.info.get("flies", false):
+			continue
+		if unit.squeeze > 0.0 and other.player == unit.player:
 			continue
 		var now := unit.node.position - other.node.position
 		var then := pos - other.node.position
@@ -1839,7 +1848,7 @@ func update_production(delta: float) -> void:
 # The new robot appears on the first free spot beside the shop.
 func spawn_from_shop(shop: Sprite2D, kind: String) -> Unit:
 	var flies: bool = UNITS[kind].get("flies", false)
-	var spots := spread_cells(world_to_cell(shop.position), 20)
+	var spots := spread_cells(world_to_cell(shop.position), 80)
 	var chosen: Vector2i = spots[0] if not spots.is_empty() else world_to_cell(shop.position)
 	for c in spots:
 		var free := true
@@ -1919,12 +1928,17 @@ func pop_cap(player: int) -> int:
 	return total
 
 
-# Workers alive plus workers waiting in a training queue.
-func pop_used(player: int) -> int:
+func workers_alive(player: int) -> int:
 	var total := 0
 	for u in units:
 		if u.player == player and u.info.get("builder", false):
 			total += 1
+	return total
+
+
+# Workers alive plus workers waiting in a training queue (each one has a bed reserved).
+func pop_used(player: int) -> int:
+	var total := workers_alive(player)
 	for b in town_queue:
 		if building_hp.has(b) and building_hp[b].player == player:
 			total += town_queue[b].size()
@@ -2195,7 +2209,7 @@ func update_gather(unit: Unit, delta: float) -> void:
 			else:
 				unit.gather_tries += 1
 				if unit.gather_tries > 4 or not _approach_deposit(unit):
-					unit.gather_state = ""
+					_resume_gather(unit)   # someone else used it up: look for another nearby
 		"work":
 			var adj := _adjacent_deposit(unit)
 			if adj == NO_CELL:   # used up, or something moved us
@@ -2268,8 +2282,7 @@ func queue_town_unit(kind: String) -> void:
 	if b == null or not building_hp.has(b) or not BUILDINGS[building_hp[b].kind].has("trains"):
 		return
 	var queue: Array = town_queue.get(b, [])
-	if queue.size() >= QUEUE_MAX:
-		return
+	# no fixed queue length: housing and resources are the only limits
 	if pop_used(building_hp[b].player) >= pop_cap(building_hp[b].player):
 		show_notice("Population full: build more houses")
 		return
@@ -2297,6 +2310,8 @@ func update_town_production(delta: float) -> void:
 		var queue: Array = town_queue[b]
 		if queue.is_empty():
 			continue
+		if workers_alive(building_hp[b].player) >= pop_cap(building_hp[b].player):
+			continue   # a house was lost after queueing: pause until there is room again
 		queue[0].progress += delta
 		if queue[0].progress >= UNITS[queue[0].kind].build_time:
 			spawn_from_shop(b, queue[0].kind)
@@ -2454,14 +2469,15 @@ func update_command_panel(delta: float) -> void:
 		if info.has("trains"):
 			if queue.is_empty():
 				text += "\nNothing queued"
-			for i in queue.size():
-				var e: Dictionary = queue[i]
-				var uname: String = UNITS[e.kind].name
-				text += ("\nTraining %s  %d%%" % [uname, roundi(e.progress / UNITS[e.kind].build_time * 100.0)]) if i == 0 else "\nWaiting: " + uname
+			else:
+				var e: Dictionary = queue[0]
+				text += "\nTraining %s  %d%%   (%d in queue)" % [UNITS[e.kind].name, roundi(e.progress / UNITS[e.kind].build_time * 100.0), queue.size()]
+				if workers_alive(data.player) >= pop_cap(data.player):
+					text += "\nPaused: build a house to make room"
 		panel_detail.text = panel_hover if panel_hover != "" else text
 		for unit_kind in panel_train_buttons:
 			var button: Button = panel_train_buttons[unit_kind]
-			button.disabled = queue.size() >= QUEUE_MAX or not can_afford(data.player, UNITS[unit_kind].cost_res) or pop_used(data.player) >= pop_cap(data.player)
+			button.disabled = not can_afford(data.player, UNITS[unit_kind].cost_res) or pop_used(data.player) >= pop_cap(data.player)
 		if panel_cancel != null:
 			panel_cancel.disabled = queue.is_empty()
 
@@ -2486,6 +2502,13 @@ func target_valid(t) -> bool:
 	if t is Unit:
 		return not t.dead
 	return building_hp.has(t)
+
+
+# Which player owns a unit or building (-1 if it is neither).
+func target_player(t) -> int:
+	if t is Unit:
+		return t.player
+	return building_hp[t].player if building_hp.has(t) else -1
 
 
 func target_pos(t) -> Vector2:
@@ -2959,7 +2982,8 @@ func _right_click(point: Vector2) -> void:
 			mark_order(depot.position, 32.0 * BUILDINGS[building_hp[depot].kind].size, MARK_GATHER)
 			return
 	var victim = target_at(point)
-	if victim != null:
+	# no friendly fire: a click on your own side is just a move order
+	if victim != null and target_player(victim) != selection[0].player:
 		var aimed := false
 		for unit in selection:
 			if unit != victim and unit.info.damage > 0:

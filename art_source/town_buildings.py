@@ -1,10 +1,11 @@
 # Builds and renders the town center (3x3 tiles), and the 2x2 buildings workers make: storage depot,
-# house, farm, lumber hut and mining hut.
+# house and farm. The lumber and mining huts were removed from the game; their models are still in build_lumber
+# and build_mine, add them to BUILDERS to render them again.
 #   blender -b --factory-startup --python art_source/town_buildings.py
 # Output:
 #   game/assets/buildings/town_center_192.png   ground point (96, 115)
 #   game/assets/buildings/depot_128.png         ground point (64, 83)
-#   game/assets/buildings/house_128.png, farm_128.png, lumber_hut_128.png, mining_hut_128.png   (all 2x2, ground point (64, 83))
+#   game/assets/buildings/house_128.png, farm_128.png   (2x2, ground point (64, 83))
 #   art_source/town_buildings.blend             (both side by side, to look at / edit)
 #   art_source/previews/town_buildings_preview.png
 # Same camera and lights as the energy station (energy_station.blend); only the ortho scale grows
@@ -336,7 +337,7 @@ os.makedirs(os.path.dirname(PREVIEW), exist_ok=True)
 tmp = os.path.join(bpy.app.tempdir, "town_frame.png")
 sprites = []
 BUILDERS = [("town_center_192", 3, build_town), ("depot_128", 2, build_depot), ("house_128", 2, build_house),
-            ("farm_128", 2, build_farm), ("lumber_hut_128", 2, build_lumber), ("mining_hut_128", 2, build_mine)]
+            ("farm_128", 2, build_farm)]
 for name, size, builder in BUILDERS:
     clear()
     builder()

@@ -19,10 +19,11 @@ No Godot needed. These are 64-bit (x86_64) builds.
 | Input | Action |
 |---|---|
 | Click a unit, then click ground (or right-click) | Move |
-| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 lumber hut, 5 mining hut, 6 foundry, 7 solar panel, 8 cable (drag), 9 energy station, 0 data center; repeater, machine shop, charging station and EMP are buttons only |
+| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 foundry, 5 solar panel, 6 cable (drag), 7 energy station, 8 data center, 9 repeater, 0 machine shop; charging station and EMP are buttons only |
 | Right-click an order | A ring confirms it: green move, yellow gather or drop off, red attack |
+| Right-click an enemy unit or building | Attack it. There is no friendly fire: right-clicking your own side just moves there |
 | Right-click a tree or water with workers selected | Gather it, carry it to the nearest town center or depot, repeat |
-| Click a town center, then H | Train a worker (50 wood, 8 s) |
+| Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
 | Esc or right-click | Back to select |
 | WASD, arrows, middle drag | Scroll |
@@ -30,7 +31,7 @@ No Godot needed. These are 64-bit (x86_64) builds.
 
 ## Sprite ground points (pixels from top left)
 human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop and human_hammer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
-energy station, data center, machine shop, trees (32, 53); town center (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
+energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
 
 ## Next ideas
 Energy income from powered panels, training units, combat, EMP blast.
@@ -60,13 +61,18 @@ New robots appear beside the shop. Queue up to 5; "Cancel last" refunds the ener
 `UNIT=human blender -b --factory-startup --python art_source/walk_cycle.py`.
 Not wired into the game yet.
 
+## Cargo rover
+A battery on wheels, built at the machine shop (40 iron, 40 copper). Park it on or beside a cable or building
+and it acts as a small energy station (3 kWh, up to 1 kW). It charges by the same rule as a station, keeps its charge
+while driving, and can then power machines somewhere else. It has no weapon. Art: `art_source/cargo_rover.py`.
+
 ## Economy
-Resources: wood (trees), water (lakes), food (farms), three ores (rock veins): iron (rust), copper (green) and silver (grey), and silicon (sand mounds with quartz). Each player starts with 300 wood, 100 water,
+Resources: wood (trees), water (lakes), food (farms), three ores (rock veins): iron (dark boulders with rusty tops), copper (sharp copper rocks with green tops) and silver (cracked blue-grey boulder with bright crystals), and silicon (purple quartz in sand). Each player starts with 300 wood, 100 water,
 150 food, a town center and 4 workers.
 
-Workers can always build the storage depot, house, farm, lumber hut, mining hut and foundry (keys 1-6). Placing one pays its cost,
+Workers can always build the storage depot, house, farm and foundry (keys 1-4). Placing one pays its cost,
 leaves a see-through building site with a progress bar, and the selected workers walk over and hammer until it is
-done (3 seconds per tile of width for one worker, so a 2x2 hut takes 6 s; more workers are faster). X on a site cancels it
+done (3 seconds per tile of width for one worker, so a 2x2 house takes 6 s; more workers are faster). X on a site cancels it
 and refunds everything. Power buildings (solar, cable, station, data center, repeater, machine shop, EMP)
 unlock after a foundry makes your first metal. Costs are the `cost` entries in `BUILDINGS` in `main.gd`.
 
@@ -74,16 +80,17 @@ Place several sites in a row and the workers build them all, oldest first. A mov
 and the next building placed starts a new list. When a deposit runs out, a worker looks for another of the same kind within 14 tiles of it.
 
 Gathering: right-click a tree, water, ore vein or farm. A worker carries 10 (`CARRY_MAX`) and walks it to the nearest
-town center or depot (lumber huts take only wood, mining huts take ore and silicon, foundries only ore). Workers near a lumber or mining hut gather 50% faster.
-Houses hold 4 people and the town center 6; click one and press H to train a worker (50 food). The machine shop builds
+town center or depot (foundries take only ore). Workers within about 10 tiles of a storage depot gather everything 50% faster.
+Houses hold 4 people and the town center 6; click one and press H to train a worker (50 food, paid when queued). Queue as many as
+you have food and housing for; queued workers count towards the population limit. New workers wait beside the building. The machine shop builds
 robots, paid in iron, food and wood.
 
 Foundry (60 wood, 20 iron ore): each one turns 1 ore per second from your stock into metal, choosing the metal you have
 least of, and burns 1 wood per 4 ore. It needs no power. Cables cost copper; solar panels silicon, silver and copper (silicon needs no smelting); repeaters,
 stations, data centers and EMPs iron and copper; the machine shop and robots iron.
 Workers swing an axe at trees and a hammer (also for ore) when building (`art_source/work_cycle.py` renders the sheets).
-Art: `art_source/town_buildings.py` (town center, depot, house, farm, huts), `art_source/ore_deposit.py` (ore veins),
-`art_source/silicon_deposit.py` (silicon),
+Art: `art_source/town_buildings.py` (town center, depot, house, farm), `art_source/resource_options.py` (iron, copper and silver ore, silicon, plus unused alternatives),
+`art_source/ore_deposit.py` (old ore veins; other scripts reuse its camera and helpers),
 `art_source/foundry.py` (foundry).
 
 ## Players and regions
