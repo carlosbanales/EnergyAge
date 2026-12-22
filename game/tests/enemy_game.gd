@@ -3,7 +3,7 @@
 #
 #   godot --headless --fixed-fps 15 --path game --script res://tests/enemy_game.gd
 #
-# Optional settings, put in front of the command:  SECS=900 (game seconds)  PLAYERS=2
+# Optional settings, put in front of the command:  SECS=900 (game seconds)  PLAYERS=2  MODE=hard
 extends SceneTree
 
 const FPS := 15   # must match --fixed-fps
@@ -15,6 +15,7 @@ var players := int(_setting("PLAYERS", "2"))
 var shop_at := {}     # player -> when its machine shop was ready
 var attack_at := {}   # player -> when it first attacked
 var out_at := {}
+var backup_at := {}   # player -> when it had a second town center
 
 
 func _setting(key: String, default: String) -> String:
@@ -30,7 +31,7 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	frame += 1
 	if frame == 3:
-		main.start_game(players)
+		main.start_game(players, _setting("MODE", "regular"))
 		main.minimap.visible = false   # drawing it is most of the work, and nobody is looking
 	if frame <= 3:
 		return false
@@ -40,6 +41,13 @@ func _process(_delta: float) -> bool:
 			shop_at[ai.player] = int(main.clock)
 		if not attack_at.has(ai.player) and ai.attacks > 0:
 			attack_at[ai.player] = int(main.clock)
+		if not backup_at.has(ai.player):
+			var towns := 0
+			for b in main.building_hp:
+				if main.building_hp[b].player == ai.player and main.building_hp[b].kind == "town":
+					towns += 1
+			if towns > 1:
+				backup_at[ai.player] = int(main.clock)
 	for p in players:
 		if main.defeated[p] and not out_at.has(p):
 			out_at[p] = int(main.clock)
@@ -52,7 +60,7 @@ func _process(_delta: float) -> bool:
 			print("%4ds player %d  next: %-8s %s %s" % [main.clock, ai.player, ai._next_goal(), kinds, main.stock[ai.player]])
 	if frame < secs * FPS:
 		return false
-	print("machine shops ready: ", shop_at, "\nfirst attacks: ", attack_at, "\ndefeated: ", out_at)
+	print("machine shops ready: ", shop_at, "\nfirst attacks: ", attack_at, "\nbackup town centers: ", backup_at, "\ndefeated: ", out_at)
 	var ok := true
 	for ai in main.enemies:
 		if not out_at.has(ai.player) and not (shop_at.has(ai.player) and attack_at.has(ai.player)):

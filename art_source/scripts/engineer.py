@@ -2,7 +2,7 @@
 # of its own, art_source/models/engineer.blend, with the same body parts as the worker. Then render the sprites with:
 #   blender -b --factory-startup --python art_source/scripts/engineer.py
 #   UNIT=engineer blender -b --factory-startup --python art_source/scripts/walk_cycle.py     (engineer_walk.png, engineer_64.png)
-#   UNIT=engineer blender -b --factory-startup --python art_source/scripts/work_cycle.py     (engineer_hammer.png)
+#   UNIT=engineer blender -b --factory-startup --python art_source/scripts/work_cycle.py     (engineer_chop, _hammer and _bucket.png)
 # Parts with a "follow" property move along with that body part.
 import os
 

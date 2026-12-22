@@ -30,12 +30,13 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Input | Action |
 |---|---|
 | Click a unit, then click ground (or right-click) | Move |
-| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 foundry, 5 solar panel, 6 cable (drag), 7 energy station, 8 data center, 9 repeater, 0 machine shop; charging station, EMP and the two bridges are buttons only |
+| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 foundry, 5 solar panel, 6 cable (drag), 7 energy station, 8 data center, 9 repeater, 0 machine shop; charging station, EMP, university, town center and the two bridges are buttons only |
 | Right-click an order | A ring confirms it: green move, yellow gather, drop off or build, red attack |
-| Right-click an enemy unit or building | Attack it. There is no friendly fire: right-clicking your own side just moves there |
+| Right-click an enemy unit or building | Attack it (a near miss, within 32 pixels, counts too: `CLICK_SLACK`). There is no friendly fire: right-clicking your own side just moves there |
 | Right-click a tree or water with workers selected | Gather it, carry it to the nearest town center or depot, repeat |
 | Right-click an unfinished building with workers selected | Go build it, or help the workers already there |
-| Click a town center or house, then E | Train an engineer (100 food, 12 s) |
+| Right-click your university with workers selected | Send them inside |
+| Click the university, then E | Train a worker inside to be an engineer (100 food, 25 s). Cancel gives the food back and lets the worker out |
 | Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
 | Esc or right-click | Back to select. Esc again with nothing selected pauses, with a way back to the main menu |
@@ -43,8 +44,8 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Mouse wheel | Zoom |
 
 ## Sprite ground points (pixels from top left)
-human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer, human_bucket and engineer_hammer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
-energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
+human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer, human_bucket and the same three engineer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
+energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center and university (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
 
 ## Next ideas
 Energy income from powered panels, training units, combat, EMP blast.
@@ -83,14 +84,21 @@ while driving, and can then power machines somewhere else. It has no weapon. Art
 Resources: wood (trees), water (lakes), food (farms), three ores (rock veins): iron (dark boulders with rusty tops), copper (sharp copper rocks with green tops) and silver (cracked blue-grey boulder with bright crystals), and silicon (purple quartz in sand). Each player starts with 300 wood, 100 water,
 150 food, a town center and 4 workers.
 
-Workers can always build the storage depot, house, farm and foundry (keys 1-4). Placing one pays its cost,
+Workers can always build the storage depot, house, farm and foundry (keys 1-4), and the university once there is metal. Placing one pays its cost,
 leaves a see-through building site with a progress bar, and the selected workers walk over and hammer until it is
 done (3 seconds per tile of width for one worker, so a 2x2 house takes 6 s; more workers are faster). X on a site cancels it
 and refunds everything. Power buildings (solar, cable, station, data center, repeater, machine shop, EMP)
 unlock after a foundry makes your first metal. Costs are the `cost` entries in `BUILDINGS` in `main.gd`.
 
-Engineers cost twice as much as a worker. Only they can build solar panels, cables, energy stations, data centers, repeaters,
-machine shops, charging stations, EMPs and steel bridges (`ENGINEER_KINDS`). They can build everything else too, but do not gather.
+Workers and engineers can build more town centers (300 wood, 100 water). You are only out of the game when your last finished one
+is destroyed, so a second one is a backup; it also houses 6 people, trains workers and takes everything they gather.
+
+The university (150 wood, 50 iron, built by workers after your first metal) is the only place engineers come from. Workers walk inside,
+and each one costs 100 food and 25 seconds to train, one after another. They keep their place in the housing. If the building is destroyed
+everyone inside gets out. Art: `art_source/scripts/university.py`.
+
+Only engineers can build solar panels, cables, energy stations, data centers, repeaters,
+machine shops, charging stations, EMPs and steel bridges (`ENGINEER_KINDS`). They can also do everything a worker can, gathering included.
 
 Place several sites in a row and the workers build them all, oldest first. A move, gather or attack order interrupts them,
 and the next building placed starts a new list. Right-click an unfinished site to send workers back to it; they then carry on
@@ -104,6 +112,7 @@ cut one by one as the 300 food is taken, then the farm is gone.
 
 Gathering: right-click a tree, water, ore vein or farm. A worker carries 10 (`CARRY_MAX`) and walks it to the nearest
 town center or depot (foundries take only ore). Workers within about 10 tiles of a storage depot gather everything 50% faster.
+If the building they are walking to is destroyed or removed, they turn to the nearest one left.
 Houses hold 4 people and the town center 6; click one and press H to train a worker (50 food, paid when queued). Queue as many as
 you have food and housing for; queued workers count towards the population limit. New workers wait beside the building. The machine shop builds
 robots, paid in iron, food and wood.
@@ -142,11 +151,17 @@ Code: `game/scripts/bridges.gd`. Art: `art_source/scripts/bridge_pieces.py` rend
 `art_source/scripts/bridge_options.py` has the four original designs.
 
 ## Enemies, winning and losing
+Two modes, picked on the menu after the number of players: "Eehh" (regular) and "Alright chill" (hard: enemies think faster, train more workers,
+attack sooner and more often, with bigger squads and better drones). The numbers are in `LEVELS` at the top of `enemy_ai.gd`.
+
 Each enemy (`enemy_ai.gd`) plays by the same rules as you: its workers gather and build houses, farms, a foundry, a
-machine shop and solar panels, then it makes drones and attacks a random rival (you or another enemy). The first attack comes after
-7 minutes at the earliest, with 2 drones, and each one after that is a drone bigger. The one cheat: if a resource runs out on its land it gets
-a small trickle of it. Difficulty settings are the constants at the top of the file.
+machine shop and solar panels, then it makes drones and attacks a random rival (you or another enemy). In Eehh the first attack comes after
+10 minutes at the earliest with a single drone, each later one is a drone bigger (5 at most), and they fly home after 75 seconds. In Alright chill
+it usually comes after 6 to 11 minutes, depending on how rich their land is, with up to 3 drones, grows by 2 each time (up to 14), and they do not give up. After an attack or two they also build a second town center as a backup. The one cheat: if a resource runs out on its land it gets
+a small trickle of it. 
 Lose your last town center and you are out; the last player standing wins. Robots with nothing to do shoot enemies that come close.
+Yours also defend the base: when an enemy robot comes near your buildings or workers, idle robots within `HELP_RANGE` (900 pixels) go and fight it,
+then return to where they stood. Anything you order comes first. Ground robots cannot reach enemies across a river.
 Enemies are red, yellow, green, purple, orange, pink and white (`PLAYER_COLORS`): `team_color.gdshader` swaps the blue in every sprite
 for the owner's colour, so draw team-coloured parts of new art in blue.
 

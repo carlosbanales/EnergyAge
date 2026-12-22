@@ -121,6 +121,7 @@ func _process(_delta: float) -> bool:
 				for i in 3:
 					var drone = main.spawn("drone1", [_bank(true) + Vector2i(i, 0)])
 					drone.player = 1
+					drone.hp = 100000.0   # the tank defends the bridge, and this only times how strong it is
 					drone.target = main.bridges.at(spot)
 					drones.append(drone)
 				_next("fall")

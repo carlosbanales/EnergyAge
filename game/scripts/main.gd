@@ -13,6 +13,10 @@ const EnemyAI := preload("res://scripts/enemy_ai.gd")
 const TeamColor := preload("res://scripts/team_color.gd")
 const PAN_SPEED := 500.0
 const WALK_FPS := 12.0
+const THREAT_RANGE := 320.0  # pixels: an enemy robot this close to your buildings or workers is a threat
+const HELP_RANGE := 900.0    # idle robots this close to a threat go and fight it
+const CHASE_RANGE := 1100.0  # how far from its spot a robot follows before turning back
+const CLICK_SLACK := 32.0   # you can miss a unit by this many screen pixels and still click it
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
 const FUSE_TIME := 1.5      # seconds before a placed EMP goes off
 const RING_TIME := 0.11     # seconds per EMP ring
@@ -83,13 +87,13 @@ const FARM_FRAMES := 10               # farm_growth.png: 0-6 seed to ripe, 7-9 r
 const FARM_RIPE_FRAME := 6
 const GATHER_AROUND := 15              # tiles around a new depot that its builders look for something to gather
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 house takes 6 s)
-const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "bridge", "steel_bridge"]
-# Only an engineer can build these. Engineers can build everything else too, but they do not gather.
+const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "university", "town", "bridge", "steel_bridge"]
+# Only an engineer can build these. Engineers can also do everything a worker can.
 const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge"]
 const BUILD_NAMES := {"bridge": "Timber bridge", "steel_bridge": "Steel bridge", "solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
 	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
-	"house": "House", "farm": "Farm", "foundry": "Foundry"}
-const NEEDS_ENGINEER := "%s needs an engineer: train one at the town center or a house (E)"
+	"house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University"}
+const NEEDS_ENGINEER := "%s needs an engineer: build a university and send a worker there"
 const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png", "steel_bridge": "res://assets/buildings/bridge_steel_icon.png",
 	"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
 	"station": "res://assets/buildings/energy_station_128.png", "data": "res://assets/buildings/data_center_128.png",
@@ -97,7 +101,7 @@ const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png",
 	"shop": "res://assets/buildings/machine_shop_128.png", "town": "res://assets/buildings/town_center_192.png",
 	"depot": "res://assets/buildings/depot_128.png", "house": "res://assets/buildings/house_128.png",
 	"farm": "res://assets/buildings/farm_128.png",
-	"foundry": "res://assets/buildings/foundry_128.png"}
+	"foundry": "res://assets/buildings/foundry_128.png", "university": "res://assets/buildings/university_192.png"}
 
 const MAX_PLAYERS := 8
 const CHANNEL_HALF := 6.5         # half the width of a strait, in tiles. Tank range is about 5 tiles.
@@ -165,9 +169,11 @@ const BUILDINGS := {
 	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "iron": 60}, "needs_metal": true},
 	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"iron": 10, "copper": 15}, "needs_metal": true},
 	"charger": {"texture": "res://assets/buildings/charger_64.png", "anchor": Vector2(32, 53), "size": 1, "hp": 120, "load": 300.0, "cost": {"wood": 20, "iron": 20, "copper": 15}, "needs_metal": true},
-	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human", "engineer"], "pop": 6},
+	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human"], "pop": 6},
 	"depot": {"texture": "res://assets/buildings/depot_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 200, "cost": {"wood": 60}, "dropoff": true, "boost": true},
-	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human", "engineer"], "pop": 4},
+	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human"], "pop": 4},
+	# school: it trains the workers you send inside, instead of making new people
+	"university": {"texture": "res://assets/buildings/university_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 350, "cost": {"wood": 150, "iron": 50}, "trains": ["engineer"], "school": true, "needs_metal": true},
 	"farm": {"texture": "res://assets/buildings/farm_128.png", "growth": "res://assets/buildings/farm_growth.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
 	# cost and seconds_per_tile are for each tile of river crossed, see bridges.gd
 	"bridge": {"texture": "res://assets/buildings/bridge_timber_icon.png", "pieces": "res://assets/buildings/bridge_timber.png", "anchor": Vector2(80, 80), "size": 2, "hp": 200, "cost": {"wood": 6}, "bridge": true, "seconds_per_tile": 0.6},
@@ -180,8 +186,8 @@ const CABLE_ANCHOR := Vector2(32, 40)
 const UNITS := {
 	"human": {"name": "Worker", "key": "H", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
 		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png", "bucket": "res://assets/units/human_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
-	"engineer": {"name": "Engineer", "key": "E", "icon": "res://assets/units/engineer_64.png", "cost_res": {"food": 100}, "build_time": 12.0, "builder": true, "engineer": true, "texture": "res://assets/units/engineer_walk.png", "anchor": Vector2(32, 53),
-		"work": {"hammer": "res://assets/units/engineer_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
+	"engineer": {"name": "Engineer", "key": "E", "icon": "res://assets/units/engineer_64.png", "cost_res": {"food": 100}, "build_time": 25.0, "builder": true, "gatherer": true, "engineer": true, "texture": "res://assets/units/engineer_walk.png", "anchor": Vector2(32, 53),
+		"work": {"chop": "res://assets/units/engineer_chop.png", "hammer": "res://assets/units/engineer_hammer.png", "bucket": "res://assets/units/engineer_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
 	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
 	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
 	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
@@ -264,7 +270,11 @@ class Unit:
 				turret.material = body.material
 	var lift := 0.0           # pixels it is raised while on a bridge
 	var auto_target = null    # a target it picked by itself (see tick_auto_target)
-	var gather_state := ""    # "", "go" (walking to a deposit), "work", "back" (walking to drop off)
+	var guard := ""           # defending by itself: "fight", "return" (going back to its post) or "" (not)
+	var post := Vector2i.ZERO # where it stood before it went to defend
+	var ignored = null        # an enemy it could not get to...
+	var ignore_until := 0.0   # ...and until when it leaves that one alone
+	var gather_state := ""    # "", "go" (walking to a deposit), "work", "back" (walking to drop off), "enter" (walking into a university)
 	var gather_kind := ""     # "wood" or "water"
 	var gather_cell := Vector2i.ZERO
 	var gather_tries := 0
@@ -307,6 +317,7 @@ var smelt := {}                        # foundry -> {"progress": ore worked so f
 var metal_unlocked: Array[bool] = []     # per player: has smelted metal, so the power and machine buildings are open
 var building_cells := {}               # building Sprite2D -> Array of the cells it covers
 var town_queue := {}                   # town center Sprite2D -> Array of {kind, progress}
+var students := {}                     # university Sprite2D -> how many workers are inside (waiting or in training)
 var selected_building: Sprite2D = null
 var command_panel: PanelContainer
 var panel_title: Label
@@ -723,7 +734,7 @@ func open_pause_menu(title := "Paused", resume := "Resume") -> void:
 	add_child(menu)
 
 
-func start_game(count: int) -> void:
+func start_game(count: int, difficulty := "regular") -> void:
 	player_count = count
 	make_starts(count)
 	add_child(ground_node)
@@ -746,7 +757,7 @@ func start_game(count: int) -> void:
 		defeated.append(false)
 		if p > 0:
 			var ai := EnemyAI.new()
-			ai.setup(self, p)
+			ai.setup(self, p, difficulty)
 			enemies.append(ai)
 	camera.position = cell_to_world(Vector2(starts[0]))
 	mini_biome_cache.clear()
@@ -789,9 +800,14 @@ func check_defeats() -> void:
 
 
 # Robots with nothing to do shoot at enemies that come close, and give up if those get away.
+# Yours also defend your buildings and workers (see _guard).
 func tick_auto_target() -> void:
+	var threats := _threats()
 	for unit in units:
 		if unit.info.damage <= 0 or unit.info.get("builder", false):
+			continue
+		if unit.player == 0:
+			_guard(unit, threats)
 			continue
 		var reach: float = unit.info.range + 120.0
 		if unit.target != null:
@@ -808,6 +824,72 @@ func tick_auto_target() -> void:
 				reach = d
 				unit.target = other
 				unit.auto_target = other
+
+
+# Enemy robots close to your buildings or workers.
+func _threats() -> Array[Unit]:
+	var mine: Array[Vector2] = []
+	for b in building_hp:
+		if building_hp[b].player == 0:
+			mine.append(b.position)
+	for unit in units:
+		if unit.player == 0 and unit.info.get("builder", false):
+			mine.append(unit.node.position)
+	var list: Array[Unit] = []
+	for unit in units:
+		if unit.player == 0 or unit.info.damage <= 0 or unit.info.get("builder", false):
+			continue
+		for pos in mine:
+			if pos.distance_to(unit.node.position) < THREAT_RANGE:
+				list.append(unit)
+				break
+	return list
+
+
+# One of your robots looks after itself: fight what comes close, help defend the base, then go back to its post.
+# Orders from you always come first.
+func _guard(unit: Unit, threats: Array[Unit]) -> void:
+	if unit.target != null and target_valid(unit.target):
+		if not is_same(unit.target, unit.auto_target):
+			unit.guard = ""   # you told it to attack this one
+			return
+		var offset := target_pos(unit.target) - unit.node.position
+		offset.y *= 2.0
+		var stuck: bool = unit.path.is_empty() and offset.length() > unit.info.range
+		if not stuck and target_pos(unit.target).distance_to(cell_to_world(Vector2(unit.post))) < CHASE_RANGE:
+			return
+		unit.ignored = unit.target
+		unit.ignore_until = clock + 6.0
+		unit.target = null
+		unit.path.clear()
+	elif unit.guard == "" and not unit.path.is_empty():
+		return   # on its way somewhere you sent it
+	var from := unit.node.position
+	var best: Unit = null
+	var best_d: float = unit.info.range + 120.0
+	for list in [units, threats]:   # first whoever is close, then whoever is bothering the base
+		for other in list:
+			if other.player == 0 or (is_same(other, unit.ignored) and clock < unit.ignore_until):
+				continue
+			var d: float = other.node.position.distance_to(from)
+			if d < best_d:
+				best_d = d
+				best = other
+		if best != null:
+			break
+		best_d = HELP_RANGE
+	if best != null:
+		if unit.guard == "":
+			unit.post = world_to_cell(from)
+		unit.guard = "fight"
+		unit.target = best
+		unit.auto_target = best
+		unit.repath = 0.0
+		unit.path.clear()
+	elif unit.guard == "fight":
+		unit.guard = "return" if order_move(unit, unit.post) else ""
+	elif unit.guard == "return" and unit.path.is_empty():
+		unit.guard = ""
 
 
 func _add_layer() -> Node2D:
@@ -1009,9 +1091,7 @@ func _next_build(unit: Unit) -> void:
 			_head_to_site(unit, site)
 	# nothing else to build: start filling the depot, or working the farm, that was just finished
 	if unit.gather_state == "" and unit.player == 0 and last != null and last.progress >= 1.0:
-		if not unit.info.get("gatherer", false):
-			pass   # engineers only build
-		elif last.kind == "depot":
+		if last.kind == "depot":
 			_gather_around(unit, last.sprite_position)
 		elif last.kind == "farm" and deposits.has(last.cell):
 			order_gather(unit, last.cell)   # waits beside it until the crop is ripe
@@ -1816,6 +1896,8 @@ func describe_building(b: Sprite2D) -> String:
 			return "Town center\nWorkers drop everything off here (houses %d)\nClick it to train workers\n" % info.pop + health
 		"house":
 			return "House\nHouses %d people\nClick it to train workers\n" % info.pop + health
+		"university":
+			return "University\nWorkers inside: %d\nRight-click it with workers selected to send them in,\nthen click it to train them as engineers\n" % int(students.get(b, 0)) + health
 		"depot":
 			return "Storage depot\nWorkers drop everything off here; gathering nearby is %d%% faster\n" % roundi((DEPOT_BOOST - 1.0) * 100.0) + health
 		"repeater":
@@ -2045,6 +2127,11 @@ func update_production(delta: float) -> void:
 func spawn_from_shop(shop: Sprite2D, kind: String) -> Unit:
 	var flies: bool = UNITS[kind].get("flies", false)
 	var spots := spread_cells(world_to_cell(shop.position), 80)
+	if is_school(shop):   # come out of the front, where you can see them (the first 16 spots are the ring around it)
+		var ring := spots.slice(0, 16)
+		ring.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x + a.y < b.x + b.y)
+		ring.append_array(spots.slice(16))
+		spots.assign(ring)
 	var chosen: Vector2i = spots[0] if not spots.is_empty() else world_to_cell(shop.position)
 	for c in spots:
 		var free := true
@@ -2129,6 +2216,9 @@ func workers_alive(player: int) -> int:
 	for u in units:
 		if u.player == player and u.info.get("builder", false):
 			total += 1
+	for b in students:   # the ones inside a university still live here
+		if building_hp.has(b) and building_hp[b].player == player:
+			total += students[b]
 	return total
 
 
@@ -2136,7 +2226,7 @@ func workers_alive(player: int) -> int:
 func pop_used(player: int) -> int:
 	var total := workers_alive(player)
 	for b in town_queue:
-		if building_hp.has(b) and building_hp[b].player == player:
+		if building_hp.has(b) and building_hp[b].player == player and not is_school(b):
 			total += town_queue[b].size()
 	return total
 
@@ -2459,6 +2549,9 @@ func update_gather(unit: Unit, delta: float) -> void:
 			if unit.carry >= CARRY_MAX - 0.01 or (unit.carry > 0.0 and not _has_stuff(adj, unit.gather_kind)):
 				_go_dropoff(unit)
 		"back":
+			if not is_instance_valid(unit.drop_target) or not building_hp.has(unit.drop_target):
+				_go_dropoff(unit)   # it was destroyed or removed: turn around to the nearest one left
+				return
 			if not unit.path.is_empty():
 				return
 			if _adjacent_dropoff(unit):
@@ -2511,9 +2604,17 @@ func queue_town_unit(kind: String) -> void:
 	var b := selected_building
 	if b == null or not building_hp.has(b) or not BUILDINGS[building_hp[b].kind].has("trains"):
 		return
+	if not kind in BUILDINGS[building_hp[b].kind].trains:
+		if kind == "engineer":
+			show_notice("Engineers come from the university: build one and send workers inside")
+		return
 	var queue: Array = town_queue.get(b, [])
 	# no fixed queue length: housing and resources are the only limits
-	if pop_used(building_hp[b].player) >= pop_cap(building_hp[b].player):
+	if is_school(b):
+		if idle_students(b) <= 0:
+			show_notice("Send a worker inside first: select workers and right-click the university")
+			return
+	elif pop_used(building_hp[b].player) >= pop_cap(building_hp[b].player):
 		show_notice("Population full: build more houses")
 		return
 	var cost: Dictionary = UNITS[kind].cost_res
@@ -2526,10 +2627,75 @@ func queue_town_unit(kind: String) -> void:
 
 func cancel_town_unit() -> void:
 	var b := selected_building
+	if b != null and is_school(b) and town_queue.get(b, []).is_empty():
+		_let_out(b, 1)   # nobody is in training: just let a waiting worker out
+		return
 	if b == null or not town_queue.has(b) or town_queue[b].is_empty():
 		return
 	var entry: Dictionary = town_queue[b].pop_back()
 	refund(building_hp[b].player, UNITS[entry.kind].cost_res, 1.0)
+	if is_school(b):
+		_let_out(b, 1)
+
+
+# --- university: workers go in, engineers come out ---
+
+func is_school(b) -> bool:
+	return building_hp.has(b) and BUILDINGS[building_hp[b].kind].get("school", false)
+
+
+# Workers inside who are not learning anything yet.
+func idle_students(b: Sprite2D) -> int:
+	return int(students.get(b, 0)) - town_queue.get(b, []).size()
+
+
+# Send a worker to a university. They stay inside until they are trained (or you press Cancel).
+func order_enter(unit: Unit, school: Sprite2D) -> void:
+	unit.target = null
+	unit.build_site = null
+	unit.build_queue.clear()
+	unit.gather_kind = ""
+	unit.gather_tries = 0
+	unit.drop_target = school
+	unit.gather_state = "enter"
+	if _adjacent_dropoff(unit):
+		unit.path.clear()
+	elif not _approach_dropoff(unit):
+		unit.gather_state = ""
+
+
+func tick_universities() -> void:
+	for unit in units.duplicate():
+		if unit.gather_state != "enter":
+			continue
+		if _adjacent_dropoff(unit):
+			_go_inside(unit)
+		elif unit.path.is_empty():
+			unit.gather_tries += 1
+			if unit.gather_tries > 4 or not _approach_dropoff(unit):
+				unit.gather_state = ""
+
+
+func _go_inside(unit: Unit) -> void:
+	var school: Sprite2D = unit.drop_target
+	students[school] = int(students.get(school, 0)) + 1
+	if unit.carry > 0.0:   # hand in whatever they were carrying
+		stock[unit.player][unit.carry_kind] = int(stock[unit.player].get(unit.carry_kind, 0)) + int(roundf(unit.carry))
+	if unit.player == 0 and selected_building != school:
+		show_notice("A worker is in the university: click it and pick Engineer (E)")
+	unit.dead = true   # anyone shooting at them loses their target
+	unit.gather_state = ""
+	unit.path.clear()
+	units.erase(unit)
+	selection.erase(unit)
+	unit.node.queue_free()
+
+
+# Some of the people inside come back out as the workers they were.
+func _let_out(school: Sprite2D, count: int) -> void:
+	for i in mini(count, int(students.get(school, 0))):
+		students[school] -= 1
+		spawn_from_shop(school, "human")
 
 
 func update_town_production(delta: float) -> void:
@@ -2540,10 +2706,14 @@ func update_town_production(delta: float) -> void:
 		var queue: Array = town_queue[b]
 		if queue.is_empty():
 			continue
-		if workers_alive(building_hp[b].player) >= pop_cap(building_hp[b].player):
+		if not is_school(b) and workers_alive(building_hp[b].player) >= pop_cap(building_hp[b].player):
 			continue   # a house was lost after queueing: pause until there is room again
 		queue[0].progress += delta
 		if queue[0].progress >= UNITS[queue[0].kind].build_time:
+			if is_school(b):
+				students[b] -= 1
+				if building_hp[b].player == 0:
+					show_notice("Training complete: a new %s is ready" % String(UNITS[queue[0].kind].name).to_lower())
 			spawn_from_shop(b, queue[0].kind)
 			queue.pop_front()
 
@@ -2592,7 +2762,7 @@ func _build_command_panel(ui: CanvasLayer) -> void:
 	panel_detail.custom_minimum_size = Vector2(340, 0)
 	info_col.add_child(panel_detail)
 	panel_buttons = GridContainer.new()
-	panel_buttons.columns = 7
+	panel_buttons.columns = 8
 	panel_buttons.add_theme_constant_override("h_separation", 6)
 	panel_buttons.add_theme_constant_override("v_separation", 6)
 	row.add_child(panel_buttons)
@@ -2631,17 +2801,20 @@ func _rebuild_panel(key: String) -> void:
 			if is_locked(0, kind):
 				hover += "\nLOCKED: smelt some metal first (build a foundry)"
 			if kind in ENGINEER_KINDS and not has_engineer_selected():
-				hover += "\nNeeds an engineer (train one at the town center or a house)"
+				hover += "\nNeeds an engineer (send a worker to a university)"
 			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
 			panel_build_buttons[kind] = _panel_button(label, load(BUILD_ICONS[kind]), hover, _choose_build.bind(kind))
 	elif key.begins_with("b") and selected_building != null and building_hp.has(selected_building):
+		var school := is_school(selected_building)
 		var kind: String = building_hp[selected_building].kind
 		for unit_kind in BUILDINGS[kind].get("trains", []):
 			var info: Dictionary = UNITS[unit_kind]
-			var hover := "Train %s  [%s]\nCosts %s, takes %d s" % ["an engineer, who can build power and machines but does not gather" if info.get("engineer", false) else "a worker", info.key, cost_text(info.cost_res), roundi(info.build_time)]
+			var hover := "Train %s  [%s]\nCosts %s, takes %d s" % ["an engineer" if info.get("engineer", false) else "a worker", info.key, cost_text(info.cost_res), roundi(info.build_time)]
+			if info.get("engineer", false):
+				hover += "\nBuilds power and machines, and\ndoes everything a worker can"
 			panel_train_buttons[unit_kind] = _panel_button(info.key, load(info.icon), hover, queue_town_unit.bind(unit_kind))
 		if BUILDINGS[kind].has("trains"):
-			panel_cancel = _panel_button("Cancel", null, "Cancel the last one in the queue\nand get the resources back", cancel_town_unit)
+			panel_cancel = _panel_button("Cancel", null, "Cancel the last one in the queue\nand get the resources back" + ("\nThe worker comes back out" if school else ""), cancel_town_unit)
 
 
 func update_command_panel(delta: float) -> void:
@@ -2680,11 +2853,9 @@ func update_command_panel(delta: float) -> void:
 		for u in workers:
 			if u.carry > 0.5:
 				carrying[u.carry_kind] = float(carrying.get(u.carry_kind, 0.0)) + u.carry
-			if u.gather_state != "":
+			if u.gather_state != "" and u.gather_state != "enter":
 				gathering += 1
 		var text := "Pick a building (or press 1-9), then click the map. Right-click a tree or water to gather."
-		if engineers == workers.size():
-			text = "Pick a building (or press 1-9), then click the map. Engineers can build everything, but do not gather."
 		if gathering > 0:
 			text += "\nGathering: %d" % gathering
 		for k in carrying:
@@ -2708,32 +2879,44 @@ func update_command_panel(delta: float) -> void:
 			text += "\nHouses %d people (population %d / %d)" % [info.pop, pop_used(data.player), pop_cap(data.player)]
 		var queue: Array = town_queue.get(selected_building, [])
 		if info.has("trains"):
+			if info.get("school", false):
+				text += "\nWorkers inside: %d   (waiting for training: %d)" % [int(students.get(selected_building, 0)), idle_students(selected_building)]
+				if int(students.get(selected_building, 0)) == 0:
+					text += "\nSelect workers and right-click here to send them in."
+				elif queue.is_empty():
+					text += "\nPick Engineer (E) to train one."
 			if queue.is_empty():
-				text += "\nNothing queued"
+				text += "" if info.get("school", false) else "\nNothing queued"
 			else:
 				var e: Dictionary = queue[0]
 				text += "\nTraining %s  %d%%   (%d in queue)" % [UNITS[e.kind].name, roundi(e.progress / UNITS[e.kind].build_time * 100.0), queue.size()]
-				if workers_alive(data.player) >= pop_cap(data.player):
+				if not info.get("school", false) and workers_alive(data.player) >= pop_cap(data.player):
 					text += "\nPaused: build a house to make room"
 		panel_detail.text = text  # keep the queue in view; button help shows in the mouse tooltip
 		for unit_kind in panel_train_buttons:
 			var button: Button = panel_train_buttons[unit_kind]
-			button.disabled = not can_afford(data.player, UNITS[unit_kind].cost_res) or pop_used(data.player) >= pop_cap(data.player)
+			button.disabled = not can_afford(data.player, UNITS[unit_kind].cost_res) \
+				or (idle_students(selected_building) <= 0 if info.get("school", false) else pop_used(data.player) >= pop_cap(data.player))
 		if panel_cancel != null:
-			panel_cancel.disabled = queue.is_empty()
+			panel_cancel.disabled = queue.is_empty() and int(students.get(selected_building, 0)) == 0
 
 
 # --- combat -------------------------------------------------------------------
 
 # Whatever can be shot under the cursor: a unit first, then a building.
 func target_at(point: Vector2):
-	var unit := unit_at(point)
+	var unit := unit_near(point, true, 0.0)
 	if unit != null:
 		return unit
 	for lift in [0.0, 16.0, 32.0, 48.0]:  # buildings are tall, so look "up" the sprite
 		var cell := world_to_cell(point + Vector2(0, lift))
 		if occupied.has(cell):
-			return occupied[cell]
+			if building_hp[occupied[cell]].player != 0:
+				return occupied[cell]
+			break
+	unit = unit_near(point, true, CLICK_SLACK)   # a near miss
+	if unit != null:
+		return unit
 	return bridges.at(world_to_cell(point))
 
 
@@ -2923,6 +3106,9 @@ func destroy_building(building: Sprite2D, fade: bool) -> void:
 		var bdata: Dictionary = building_hp.get(building, {})
 		if not bdata.is_empty() and bdata.player < stock.size():
 			refund(bdata.player, bdata.get("cost", cost_of(bdata.kind)), 0.5)
+			if is_school(building):   # training that was paid for but not finished
+				for entry in town_queue.get(building, []):
+					refund(bdata.player, UNITS[entry.kind].cost_res, 1.0)
 	if building_hp.has(building) and is_bridge(building_hp[building].kind):
 		bridges.remove(building)
 	building_cells.erase(building)
@@ -2933,6 +3119,11 @@ func destroy_building(building: Sprite2D, fade: bool) -> void:
 		if occupied[c] == building:
 			occupied.erase(c)
 			grid.set_point_solid(c, false)
+	if is_school(building):   # everyone inside gets out, unless their side has just lost
+		var side: int = building_hp[building].player
+		if side >= defeated.size() or not defeated[side]:
+			_let_out(building, int(students.get(building, 0)))
+		students.erase(building)
 	building_hp.erase(building)
 	battery.erase(building)
 	shop_queue.erase(building)
@@ -3011,6 +3202,21 @@ func unit_at(point: Vector2) -> Unit:
 	return null
 
 
+# The closest unit within "slack" screen pixels of a point: an enemy, or one of yours. Zooming out does not make it harder.
+func unit_near(point: Vector2, enemy: bool, slack: float) -> Unit:
+	var best: Unit = null
+	var best_d := slack / camera.zoom.x + 0.01
+	for i in range(units.size() - 1, -1, -1):
+		if (units[i].player != 0) != enemy:
+			continue
+		var rect := unit_rect(units[i])
+		var d := point.distance_to(point.clamp(rect.position, rect.end))
+		if d < best_d:
+			best_d = d
+			best = units[i]
+	return best
+
+
 # --- EMP ----------------------------------------------------------------------
 
 func arm_bomb(cell: Vector2i) -> void:
@@ -3080,8 +3286,8 @@ func _update_help() -> void:
 	if demo != null:
 		return   # demos show their own text there
 	var names := {"bridge": "Timber bridge (point at a river)", "steel_bridge": "Steel bridge (point at a river)", "select": "Select", "solar": "Solar panel", "cable": "Cable",
-		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). \nRight-click: move, shoot, or gather (tree, water, ore, silicon, farm)\nLeft-click or drag a box: select (Shift adds)   House or town center: train workers (H), engineers (E)\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
+		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University", "remove": "Remove"}
+	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). \nRight-click: move, shoot, or gather (tree, water, ore, silicon, farm)\nLeft-click or drag a box: select (Shift adds)   House or town center: train workers (H)\nUniversity: right-click it to send workers in, then click it and press E for engineers\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3191,6 +3397,10 @@ func _left_release(point: Vector2) -> void:
 	if clicked != null and clicked.player != 0:
 		clicked = null   # you can only select your own units
 	if clicked == null:
+		clicked = unit_near(point, false, 0.0)   # yours, with an enemy in front of it
+	if clicked == null and building_at(point) == null:
+		clicked = unit_near(point, false, CLICK_SLACK / 2.0)
+	if clicked == null:
 		var shop := shop_at(point)
 		if shop != null:
 			selection.clear()
@@ -3217,6 +3427,13 @@ func _right_click(point: Vector2) -> void:
 		set_mode("select")
 		return
 	if selection.is_empty():
+		return
+	for unit in selection:   # your orders replace whatever it was defending
+		unit.guard = ""
+		unit.auto_target = null
+	# an enemy right under the cursor comes before the tree or building behind it
+	var enemy := unit_near(point, true, 0.0)
+	if enemy != null and _order_attack(enemy):
 		return
 	var site = site_at(point)
 	var builders := selected_workers()
@@ -3258,21 +3475,22 @@ func _right_click(point: Vector2) -> void:
 		if dropped:
 			mark_order(depot.position, 32.0 * BUILDINGS[building_hp[depot].kind].size, MARK_GATHER)
 			return
+	if depot != null and building_hp[depot].player == 0 and is_school(depot):
+		var pupils := selection.filter(func(u: Unit) -> bool: return u.info.get("gatherer", false) and not u.info.get("engineer", false))
+		if not pupils.is_empty():
+			var walking := false
+			for unit in pupils:
+				order_enter(unit, depot)
+				walking = walking or unit.gather_state != ""
+			if walking:
+				mark_order(depot.position, 32.0 * BUILDINGS.university.size, MARK_GATHER)
+			else:
+				show_notice("Workers can't reach the university")
+			return
 	var victim = target_at(point)
 	# no friendly fire: a click on your own side is just a move order
 	if victim != null and target_player(victim) != selection[0].player:
-		var aimed := false
-		for unit in selection:
-			if unit != victim and unit.info.damage > 0:
-				unit.gather_state = ""
-				unit.target = victim
-				unit.repath = 0.0
-				aimed = true
-		if aimed:
-			if victim is Unit:
-				mark_order(victim.node.position, 20.0, MARK_ATTACK, victim)
-			else:
-				mark_order(victim.position, 32.0 * BUILDINGS[building_hp[victim].kind].size, MARK_ATTACK)
+		_order_attack(victim)
 		return
 	# several units get their own spot, so they do not all pile onto one cell
 	var order: Array[Unit] = selection.duplicate()
@@ -3287,6 +3505,23 @@ func _right_click(point: Vector2) -> void:
 			moving = true
 	if moving:
 		mark_order(point, 14.0, MARK_MOVE)
+
+
+# Everyone selected who can shoot goes for the victim. False if nobody can.
+func _order_attack(victim) -> bool:
+	var aimed := false
+	for unit in selection:
+		if unit != victim and unit.info.damage > 0:
+			unit.gather_state = ""
+			unit.target = victim
+			unit.repath = 0.0
+			aimed = true
+	if aimed:
+		if victim is Unit:
+			mark_order(victim.node.position, 20.0, MARK_ATTACK, victim)
+		else:
+			mark_order(victim.position, 32.0 * BUILDINGS[building_hp[victim].kind].size, MARK_ATTACK)
+	return aimed
 
 
 # A ring that closes in on whatever was ordered. "follow" keeps it on a moving unit.
@@ -3356,6 +3591,7 @@ func _process(delta: float) -> void:
 	tick_foundries(delta)
 	tick_farms(delta)
 	update_production(delta)
+	tick_universities()
 	update_town_production(delta)
 	update_command_panel(delta)
 	update_hud(delta)

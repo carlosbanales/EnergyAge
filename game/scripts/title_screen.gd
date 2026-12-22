@@ -2,11 +2,12 @@
 # It only draws and asks; main.gd listens to the signals and starts the game.
 extends Node
 
-signal play(players: int)
+signal play(players: int, difficulty: String)
 signal demo(id: String)
 
 const Settings := preload("res://scripts/settings.gd")
 const Demos := preload("res://scripts/demos.gd")
+const EnemyAI := preload("res://scripts/enemy_ai.gd")
 const PixelText := preload("res://scripts/pixel_text.gd")
 
 const NIGHT := Color(0.25, 0.30, 0.52)
@@ -90,6 +91,7 @@ var drone: Sprite2D
 var ui: Control
 var page: VBoxContainer
 var page_name := ""
+var players := 1                      # picked on the "single" page
 var title_art: Control
 var rail: Control
 
@@ -350,13 +352,20 @@ func show_page(which: String) -> void:
 				var button := Button.new()
 				button.text = str(n)
 				button.custom_minimum_size = Vector2(46, 46)
-				button.pressed.connect(func() -> void: play.emit(n))
+				button.pressed.connect(_pick_players.bind(n))
 				_style(button)
 				row.add_child(button)
 			_text("1 is a sandbox with the whole map to yourself.\nWith more, rivers split the map into a region each.\nThe others are computer enemies. Destroy their town centers to win!")
 			_back()
 			row.get_child(0).grab_focus()
 			return
+		"mode":
+			_text("How tough are the enemies?", 24)
+			_item(EnemyAI.LEVELS.regular.name, func() -> void: play.emit(players, "regular"))
+			_text("Regular. They take their time before the first attack.")
+			_item(EnemyAI.LEVELS.hard.name, func() -> void: play.emit(players, "hard"))
+			_text("Hard. They build faster, attack sooner and send bigger squads.")
+			_item("Back", show_page.bind("single"))
 		"multi":
 			_text("Not built yet", 24)
 			_text("Playing with other people will go here.\nUntil then, single player lets you explore\nmaps made for up to 8.")
@@ -379,6 +388,15 @@ func show_page(which: String) -> void:
 		if child is Control and child.focus_mode == Control.FOCUS_ALL:
 			child.grab_focus()
 			break
+
+
+# On your own there is nobody to fight, so the difficulty does not matter.
+func _pick_players(count: int) -> void:
+	players = count
+	if count == 1:
+		play.emit(1, "regular")
+	else:
+		show_page("mode")
 
 
 func _item(label: String, action: Callable) -> void:
@@ -458,4 +476,4 @@ func _scroll_slider() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and page_name != "main":
 		get_viewport().set_input_as_handled()
-		show_page("main")
+		show_page("single" if page_name == "mode" else "main")

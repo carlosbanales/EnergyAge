@@ -2,7 +2,7 @@
 # and scooping water with a bucket.
 #   blender -b --factory-startup --python art_source/scripts/work_cycle.py
 # Writes game/assets/units/human_chop.png, human_hammer.png and human_bucket.png.
-# UNIT=engineer in front of the command makes engineer_hammer.png instead (engineers only build).
+# UNIT=engineer in front of the command makes engineer_chop, engineer_hammer and engineer_bucket.png instead.
 # Set ONLY=axe, hammer or bucket in front of the command to render just that sheet.
 # Sheet layout: 8 columns (animation frames) x 8 rows of directions (S, SE, E, NE, N, NW, W, SW),
 # frames are 96x96 (bigger than the 64x64 walk frames so the raised tool is not cut off).
@@ -234,10 +234,7 @@ def save(a, path):
 for kind, name in (("axe", "human_chop.png"), ("hammer", "human_hammer.png"), ("bucket", "human_bucket.png")):
     if os.environ.get("ONLY", kind) != kind:
         continue
-    if UNIT != "human":
-        if kind != "hammer":
-            continue
-        name = name.replace("human", UNIT)
+    name = name.replace("human", UNIT)
     parts = make_tool(kind)
     sheet = np.zeros((8 * CELL, 8 * CELL, 4), np.float32)
     for row in range(8):
