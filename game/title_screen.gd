@@ -353,7 +353,7 @@ func show_page(which: String) -> void:
 				button.pressed.connect(func() -> void: play.emit(n))
 				_style(button)
 				row.add_child(button)
-			_text("1 is a sandbox with the whole map to yourself.\nWith more, rivers split the map into a region each.\nThe other players don't do anything yet.")
+			_text("1 is a sandbox with the whole map to yourself.\nWith more, rivers split the map into a region each.\nThe others are computer enemies. Destroy their town centers to win!")
 			_back()
 			row.get_child(0).grab_focus()
 			return

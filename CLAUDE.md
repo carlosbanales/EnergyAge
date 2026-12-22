@@ -9,9 +9,14 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
   - `main.gd` (~1600 lines) holds nearly all game logic; `main.tscn` is a minimal scene
   - `title_screen.gd` menu and night scene, `demos.gd` playable demo scenes, `settings.gd` saved settings,
     `pause_menu.gd` Esc menu, `pixel_text.gd` block letters (A-Z only)
+  - `enemy_ai.gd` computer players (difficulty constants at the top), `team_color.gdshader` recolours blue art per player
+  - `bridges.gd` timber and steel bridges: planning, building, walking height, collapse
   - `assets/{buildings,units,cables,effects,resources}` are the only art the game loads (`res://assets/...`)
   - `tests/worker_jam.gd` headless simulation: do crowded workers keep gathering? Run it after changing
     movement or gathering code (command and settings in its header); copy it as a base for other simulations
+  - `tests/enemy_game.gd` headless full game: do the computer players build up and attack? Run it after changing
+    `enemy_ai.gd`, costs or combat (8 players need SECS=840, starts with poor ore land are slow)
+  - `tests/bridges.gd` headless: build, cross and destroy both bridges. Run it after changing bridges, sites or movement
   - `.godot/` is generated, never edit or commit it
 - `art_source/` Blender sources (`*.blend`), render scripts (`walk_cycle.py`, `tank_sheets.py`, `tank_lib.py`)
   - `previews/`, `renders/` reference images
@@ -42,7 +47,8 @@ machine shops, then trains robot units. See `README.md` for controls, power rule
   disabling turrets, stolen energy). Goal: teach electricity, signal loss, and command-line basics.
 
 ## Design decisions (from the user)
-- Workers (humans) build only: storage depot, house, farm, foundry. There are no lumber or mining huts (removed): a nearby storage depot speeds up all gathering instead. Houses hold people and train new workers.
+- Workers (humans) build only: storage depot, house, farm, foundry, timber bridge. There are no lumber or mining huts (removed): a nearby storage depot speeds up all gathering instead. Houses hold people and train new workers.
 - Power buildings (solar, cable, station, data center, repeater, machine shop, EMP) unlock only after a player's foundry smelts its first metal (iron, copper or silver).
+- Two bridges: timber is quick and cheap but easily torn down; steel takes longer, needs metal, and withstands much more damage.
 - The machine shop makes robots and tech, paid with gathered resources (iron, food, wood) once enough are collected.
 - Cyborgs should be able to do everything humans do (build, gather) but faster, since they are half robot. Not built yet.

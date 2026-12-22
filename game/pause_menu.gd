@@ -3,6 +3,9 @@ extends CanvasLayer
 
 signal quit_to_title
 
+var title_text := "Paused"      # also used for "Victory!" and "Defeat"
+var resume_text := "Resume"
+
 
 func _ready() -> void:
 	layer = 20
@@ -19,11 +22,11 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 12)
 	center.add_child(box)
 	var title := Label.new()
-	title.text = "Paused"
+	title.text = title_text
 	title.add_theme_font_size_override("font_size", 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var resume := _button(box, "Resume", close)
+	var resume := _button(box, resume_text, close)
 	_button(box, "Main menu", func() -> void:
 		get_tree().paused = false
 		quit_to_title.emit())

@@ -25,10 +25,11 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Input | Action |
 |---|---|
 | Click a unit, then click ground (or right-click) | Move |
-| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 foundry, 5 solar panel, 6 cable (drag), 7 energy station, 8 data center, 9 repeater, 0 machine shop; charging station and EMP are buttons only |
-| Right-click an order | A ring confirms it: green move, yellow gather or drop off, red attack |
+| Select workers, then 1-9 or the buttons at the bottom | Build: 1 storage depot, 2 house, 3 farm, 4 foundry, 5 solar panel, 6 cable (drag), 7 energy station, 8 data center, 9 repeater, 0 machine shop; charging station, EMP and the two bridges are buttons only |
+| Right-click an order | A ring confirms it: green move, yellow gather, drop off or build, red attack |
 | Right-click an enemy unit or building | Attack it. There is no friendly fire: right-clicking your own side just moves there |
 | Right-click a tree or water with workers selected | Gather it, carry it to the nearest town center or depot, repeat |
+| Right-click an unfinished building with workers selected | Go build it, or help the workers already there |
 | Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
 | Esc or right-click | Back to select. Esc again with nothing selected pauses, with a way back to the main menu |
@@ -36,7 +37,7 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Mouse wheel | Zoom |
 
 ## Sprite ground points (pixels from top left)
-human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop and human_hammer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
+human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer and human_bucket sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
 energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
 
 ## Next ideas
@@ -83,7 +84,14 @@ and refunds everything. Power buildings (solar, cable, station, data center, rep
 unlock after a foundry makes your first metal. Costs are the `cost` entries in `BUILDINGS` in `main.gd`.
 
 Place several sites in a row and the workers build them all, oldest first. A move, gather or attack order interrupts them,
-and the next building placed starts a new list. When a deposit runs out, a worker looks for another of the same kind within 14 tiles of it.
+and the next building placed starts a new list. Right-click an unfinished site to send workers back to it; they then carry on
+with any other sites they had left. When a deposit runs out, a worker looks for another of the same kind within 14 tiles of it.
+
+Workers who finish a storage depot start gathering the closest resource to it (within 15 tiles), unless they have more to build.
+Workers who finish a farm stay and harvest it once it is ripe.
+
+Farms start as seeds and take 10 seconds to ripen (`FARM_GROW_SECONDS`); workers sent there early wait beside the field. The rows are
+cut one by one as the 300 food is taken, then the farm is gone.
 
 Gathering: right-click a tree, water, ore vein or farm. A worker carries 10 (`CARRY_MAX`) and walks it to the nearest
 town center or depot (foundries take only ore). Workers within about 10 tiles of a storage depot gather everything 50% faster.
@@ -94,22 +102,44 @@ robots, paid in iron, food and wood.
 Foundry (60 wood, 20 iron ore): each one turns 1 ore per second from your stock into metal, choosing the metal you have
 least of, and burns 1 wood per 4 ore. It needs no power. Cables cost copper; solar panels silicon, silver and copper (silicon needs no smelting); repeaters,
 stations, data centers and EMPs iron and copper; the machine shop and robots iron.
-Workers swing an axe at trees and a hammer (also for ore) when building (`art_source/work_cycle.py` renders the sheets).
-Art: `art_source/town_buildings.py` (town center, depot, house, farm), `art_source/resource_options.py` (iron, copper and silver ore, silicon, plus unused alternatives),
+Workers swing an axe at trees, a hammer (also for ore) when building, and scoop water with a bucket (`art_source/work_cycle.py` renders the sheets).
+Art: `art_source/town_buildings.py` (town center, depot, house, farm), `art_source/farm_growth.py` (the growing farm, 10 frames of 128 px), `art_source/resource_options.py` (iron, copper and silver ore, silicon, plus unused alternatives),
 `art_source/ore_deposit.py` (old ore veins; other scripts reuse its camera and helpers),
 `art_source/foundry.py` (foundry).
 
 ## Players and regions
-In single player you pick 1-8 players (you plus AI or other humans). Each gets a start point on a ring
+In single player you pick 1-8 players (you plus computer enemies). Each gets a start point on a ring
 around the map centre and a region of the map: borders are the lines halfway between neighbouring starts
 (`make_starts`, `make_channels` in `main.gd`), and each border becomes a winding river 8-15 tiles wide. The map
 is bent by slow noise (`warp`, `RIVER_WANDER`, `RIVER_FREQ`) so the borders curve; fewer players means bigger bends.
-Nobody can walk, build or shoot across a river (the widest unit range, a tank at 220 px, is about 5 tiles), so
-players are separated until bridges and boats exist. Pick 1 for a sandbox with no straits.
+Without a bridge nobody can walk, build or shoot across a river (the widest unit range, a tank at 220 px, is about 5 tiles), so
+players are separated until somebody builds one. Pick 1 for a sandbox with no straits.
 Lakes, ponds and trees are shared out evenly between regions, and every start leans meadow so each player
-has wood. Every player starts with 4 workers; you control player 0 only, the others get a coloured ring
-and do nothing yet (no AI or teams yet). Drones still fly over water.
-Planned next: bridges (cost wood), docks and boats, AI players.
+has wood. Every player starts with 4 workers; you control player 0 (blue), the others are computer enemies.
+Drones fly over water; everything else needs a bridge. The computer enemies do not build bridges yet, they only send drones.
+Planned next: enemies that use bridges, docks and boats, teams.
+
+## Bridges
+Pick one with workers selected and point at the river: green tiles show where it goes (the shorter way across, up to 30 tiles).
+It is 2 tiles wide with a ramp on each bank, and everybody can use it, enemies too. Cost and time are per tile of river.
+
+| Bridge | Cost per tile | Build time per tile (1 worker) | Health | Needs |
+|---|---|---|---|---|
+| Timber | 6 wood | 0.6 s | 200 | nothing |
+| Steel | 8 iron, 2 wood | 3 s | 1200 | first smelted metal |
+
+Right-click an enemy bridge to shoot it, or X to remove your own (half the cost back). Ground units on it when it goes are lost.
+Code: `game/bridges.gd`. Art: `art_source/bridge_pieces.py` renders the repeating pieces (4 columns x 2 directions, 128 px, ground point (64, 83));
+`art_source/bridge_options.py` has the four original designs.
+
+## Enemies, winning and losing
+Each enemy (`enemy_ai.gd`) plays by the same rules as you: its workers gather and build houses, farms, a foundry, a
+machine shop and solar panels, then it makes drones and attacks a random rival (you or another enemy). The first attack comes after
+7 minutes at the earliest, with 2 drones, and each one after that is a drone bigger. The one cheat: if a resource runs out on its land it gets
+a small trickle of it. Difficulty settings are the constants at the top of the file.
+Lose your last town center and you are out; the last player standing wins. Robots with nothing to do shoot enemies that come close.
+Enemies are red, yellow, green, purple, orange, pink and white (`PLAYER_COLORS`): `team_color.gdshader` swaps the blue in every sprite
+for the owner's colour, so draw team-coloured parts of new art in blue.
 
 ## Biomes, lakes and trees
 Two biomes, picked by noise in `biome_at` (`main.gd`): meadow (green ground, trees grow here) and bare dirt

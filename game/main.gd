@@ -8,6 +8,9 @@ const Settings := preload("res://settings.gd")
 const Demos := preload("res://demos.gd")
 const TitleScreen := preload("res://title_screen.gd")
 const PauseMenu := preload("res://pause_menu.gd")
+const Bridges := preload("res://bridges.gd")
+const EnemyAI := preload("res://enemy_ai.gd")
+const TeamColor := preload("res://team_color.gd")
 const PAN_SPEED := 500.0
 const WALK_FPS := 12.0
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
@@ -74,12 +77,18 @@ const LOCKED_KINDS := ["cable", "emp"]       # besides BUILDINGS entries with "n
 # What workers can build. The first four are always open; the rest unlock once a foundry has made some metal.
 # Hotkeys are 1-9, then 0.
 const WORK_FPS := 9.0                 # swings per second x 8 frames
+const SCOOP_FPS := 6.0                # the same for the water bucket, a slower movement
+const FARM_GROW_SECONDS := 10.0       # from seed to ripe; nobody can harvest before that
+const FARM_FRAMES := 10               # farm_growth.png: 0-6 seed to ripe, 7-9 rows harvested one by one
+const FARM_RIPE_FRAME := 6
+const GATHER_AROUND := 15              # tiles around a new depot that its builders look for something to gather
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 house takes 6 s)
-const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp"]
-const BUILD_NAMES := {"solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
+const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "bridge", "steel_bridge"]
+const BUILD_NAMES := {"bridge": "Timber bridge", "steel_bridge": "Steel bridge", "solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
 	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
 	"house": "House", "farm": "Farm", "foundry": "Foundry"}
-const BUILD_ICONS := {"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
+const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png", "steel_bridge": "res://assets/buildings/bridge_steel_icon.png",
+	"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
 	"station": "res://assets/buildings/energy_station_128.png", "data": "res://assets/buildings/data_center_128.png",
 	"emp": "res://assets/buildings/emp_bomb_64.png", "charger": "res://assets/buildings/charger_64.png", "repeater": "res://assets/buildings/repeater_64.png",
 	"shop": "res://assets/buildings/machine_shop_128.png", "town": "res://assets/buildings/town_center_192.png",
@@ -156,7 +165,10 @@ const BUILDINGS := {
 	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human"], "pop": 6},
 	"depot": {"texture": "res://assets/buildings/depot_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 200, "cost": {"wood": 60}, "dropoff": true, "boost": true},
 	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human"], "pop": 4},
-	"farm": {"texture": "res://assets/buildings/farm_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
+	"farm": {"texture": "res://assets/buildings/farm_128.png", "growth": "res://assets/buildings/farm_growth.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
+	# cost and seconds_per_tile are for each tile of river crossed, see bridges.gd
+	"bridge": {"texture": "res://assets/buildings/bridge_timber_icon.png", "pieces": "res://assets/buildings/bridge_timber.png", "anchor": Vector2(80, 80), "size": 2, "hp": 200, "cost": {"wood": 6}, "bridge": true, "seconds_per_tile": 0.6},
+	"steel_bridge": {"texture": "res://assets/buildings/bridge_steel_icon.png", "pieces": "res://assets/buildings/bridge_steel.png", "anchor": Vector2(80, 80), "size": 2, "hp": 1200, "cost": {"wood": 2, "iron": 8}, "bridge": true, "seconds_per_tile": 3.0, "needs_metal": true},
 	"foundry": {"texture": "res://assets/buildings/foundry_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "cost": {"wood": 60, "iron_ore": 20}, "dropoff": true, "accepts": ["iron_ore", "copper_ore", "silver_ore"], "smelts": true},
 }
 const CABLE_ANCHOR := Vector2(32, 40)
@@ -164,7 +176,7 @@ const CABLE_ANCHOR := Vector2(32, 40)
 # walks = has an 8-direction walk sheet; flies = ignores buildings
 const UNITS := {
 	"human": {"name": "Worker", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
-		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
+		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png", "bucket": "res://assets/units/human_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
 	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
 	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
 	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
@@ -239,7 +251,14 @@ class Unit:
 	var goal := Vector2i.ZERO # where the last order was heading
 	var blocked := 0.0        # seconds spent stuck behind another unit
 	var squeeze := 0.0        # seconds left of walking through its own side (busy workers in a jam)
-	var player := 0           # which player owns it (0 = you)
+	var player := 0:          # which player owns it (0 = you)
+		set(value):
+			player = value
+			body.material = TeamColor.material(value, PLAYER_COLORS)
+			if turret != null:
+				turret.material = body.material
+	var lift := 0.0           # pixels it is raised while on a bridge
+	var auto_target = null    # a target it picked by itself (see tick_auto_target)
 	var gather_state := ""    # "", "go" (walking to a deposit), "work", "back" (walking to drop off)
 	var gather_kind := ""     # "wood" or "water"
 	var gather_cell := Vector2i.ZERO
@@ -272,6 +291,9 @@ var drag_start_screen := Vector2.ZERO  # same, in window pixels
 var sites := {}     # cell -> construction site dictionary (one shared per site, for each cell it covers)
 var occupied := {}  # cell -> building Sprite2D (every cell it covers)
 var deposits := {}  # cell -> {"kind", "amount", "max"} for every cell a deposit covers (one shared dictionary per deposit)
+var bridges := Bridges.new()
+var bridge_plan := {}   # where the bridge under the mouse would go, see _update_ghost
+var farms: Array = []   # the deposits above that are farms
 var biome_noise := FastNoiseLite.new()
 var water_depth := {}   # cell -> 1 (shallows) .. n (deep) for every water tile
 var player_count := 1
@@ -295,6 +317,10 @@ var res_label: Label
 var notice: Label
 var notice_timer := 0.0
 var river_wander := RIVER_WANDER   # shrinks as more players squeeze into the map
+var enemies: Array = []           # an EnemyAI per computer player
+var defeated: Array[bool] = []    # per player: lost their town center
+var watch_timer := 0.0
+var alarm_timer := 0.0            # seconds until "under attack" may show again
 var starts: Array[Vector2i] = []   # one start cell per player; player 0 is you
 var game_started := false
 var ground_node: Node2D
@@ -363,6 +389,7 @@ func _ready() -> void:
 	overlay.draw.connect(_draw_overlay)
 	object_layer = _add_layer()
 	object_layer.y_sort_enabled = true
+	bridges.setup(self)
 	air_layer = _add_layer()
 	fx_layer = _add_layer()
 	fx_layer.draw.connect(_draw_projectiles)
@@ -683,8 +710,10 @@ func start_demo(id: String) -> void:
 	demo.setup(self, id)
 
 
-func open_pause_menu() -> void:
+func open_pause_menu(title := "Paused", resume := "Resume") -> void:
 	var menu := PauseMenu.new()
+	menu.title_text = title
+	menu.resume_text = resume
 	menu.quit_to_title.connect(func() -> void: get_tree().reload_current_scene())
 	add_child(menu)
 
@@ -709,11 +738,71 @@ func start_game(count: int) -> void:
 		for offset in START_WORKERS:
 			var unit := spawn("human", [starts[p] + offset])
 			unit.player = p
+		defeated.append(false)
+		if p > 0:
+			var ai := EnemyAI.new()
+			ai.setup(self, p)
+			enemies.append(ai)
 	camera.position = cell_to_world(Vector2(starts[0]))
 	mini_biome_cache.clear()
 	minimap.visible = true
 	title_screen.queue_free()
 	game_started = true
+
+
+# --- players: colours, winning and losing -------------------------------------
+
+func town_of(player: int) -> Sprite2D:
+	for b in building_hp:
+		if building_hp[b].player == player and building_hp[b].kind == "town":
+			return b
+	return null
+
+
+# Lose your last town center and you are out. The last player standing wins.
+func check_defeats() -> void:
+	for p in starts.size():
+		if defeated[p] or town_of(p) != null:
+			continue
+		defeated[p] = true
+		for unit in units.duplicate():
+			if unit.player == p:
+				kill_unit(unit)
+		for b in building_hp.keys():
+			if building_hp[b].player == p:
+				destroy_building(b, true)
+		for cell in sites.keys():
+			if sites.has(cell) and sites[cell].player == p:
+				_release_site(sites[cell])
+		if p == 0:
+			open_pause_menu("Defeat", "Keep watching")
+		elif not defeated[0]:
+			if defeated.count(false) == 1:
+				open_pause_menu("Victory!", "Keep playing")
+			else:
+				show_notice("An enemy has been defeated! %d left" % (defeated.count(false) - 1))
+
+
+# Robots with nothing to do shoot at enemies that come close, and give up if those get away.
+func tick_auto_target() -> void:
+	for unit in units:
+		if unit.info.damage <= 0 or unit.info.get("builder", false):
+			continue
+		var reach: float = unit.info.range + 120.0
+		if unit.target != null:
+			if is_same(unit.target, unit.auto_target) and target_valid(unit.target) \
+					and target_pos(unit.target).distance_to(unit.node.position) > reach * 1.5:
+				unit.target = null
+				unit.path.clear()
+			continue
+		if not unit.path.is_empty():
+			continue
+		for other in units:
+			var d: float = other.node.position.distance_to(unit.node.position)
+			if other.player != unit.player and d < reach:
+				reach = d
+				unit.target = other
+				unit.auto_target = other
 
 
 func _add_layer() -> Node2D:
@@ -776,11 +865,11 @@ func build_cell(point: Vector2, size: int) -> Vector2i:
 
 func can_place(kind: String, cell: Vector2i) -> bool:
 	if kind == "cable":
-		return in_map(cell) and not occupied.has(cell) and not cables.has(cell) and not deposits.has(cell) and not sites.has(cell)
+		return in_map(cell) and not bridges.cells.has(cell) and not occupied.has(cell) and not cables.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	if kind == "emp":
 		return in_map(cell) and not occupied.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	for c in footprint(cell, BUILDINGS[kind].size):
-		if not in_map(c) or occupied.has(c) or cables.has(c) or deposits.has(c) or sites.has(c):
+		if not in_map(c) or occupied.has(c) or cables.has(c) or deposits.has(c) or sites.has(c) or bridges.cells.has(c):
 			return false
 		for unit in units:
 			if not unit.info.get("flies", false) and world_to_cell(unit.node.position) == c:
@@ -789,6 +878,11 @@ func can_place(kind: String, cell: Vector2i) -> bool:
 
 
 func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
+	if is_bridge(kind):
+		if is_locked(player, kind):
+			show_notice("%s is locked: smelt some metal first (build a foundry)" % BUILD_NAMES[kind])
+			return false
+		return bridges.start(kind, cell, player)
 	if not can_place(kind, cell):
 		return false
 	if not free and is_locked(player, kind):
@@ -818,6 +912,7 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 		var building := _make_sprite(load(info.texture), info.anchor)
 		var shift: float = (info.size - 1) / 2.0
 		building.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
+		building.material = TeamColor.material(player, PLAYER_COLORS)
 		object_layer.add_child(building)
 		var top: float = info.anchor.y - sprite_top(info.texture)  # height of the artwork above the ground point
 		var bar := HealthBar.new()
@@ -849,9 +944,13 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 func _start_site(kind: String, cell: Vector2i, player: int) -> void:
 	var info: Dictionary = BUILDINGS[kind]
 	var sprite := _make_sprite(load(info.texture), info.anchor)
+	if info.has("growth"):   # a farm site shows the seeded field, not a grown one
+		sprite.texture = load(info.growth)
+		sprite.hframes = FARM_FRAMES
 	var shift: float = (info.size - 1) / 2.0
 	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
 	sprite.modulate = Color(1, 1, 1, 0.35)
+	sprite.material = TeamColor.material(player, PLAYER_COLORS)
 	object_layer.add_child(sprite)
 	var top: float = info.anchor.y - sprite_top(info.texture)
 	var bar := ConstructionBar.new()
@@ -861,13 +960,22 @@ func _start_site(kind: String, cell: Vector2i, player: int) -> void:
 	var cells := footprint(cell, info.size)
 	var site := {"kind": kind, "cell": cell, "player": player, "progress": 0.0, "time": BUILD_SECONDS_PER_SIZE * info.size,
 		"sprite": sprite, "bar": bar, "cells": cells, "size": info.size, "done": false}
-	for c in cells:
+	add_site(site)
+
+
+func is_bridge(kind: String) -> bool:
+	return BUILDINGS.has(kind) and BUILDINGS[kind].get("bridge", false)
+
+
+# Put a new building site on the map and send the selected workers to it.
+func add_site(site: Dictionary) -> void:
+	for c in site.cells:
 		sites[c] = site
 		grid.set_point_solid(c, true)
 	for unit in units:   # old routes may now be blocked
 		if not unit.info.get("flies", false):
 			unit.path.clear()
-	if player == 0:
+	if site.player == 0:
 		for unit in selected_workers():
 			if _is_building(unit):
 				unit.build_queue.append(site)   # finish the earlier ones first
@@ -882,12 +990,37 @@ func _is_building(unit: Unit) -> bool:
 
 # Move on to the oldest queued site that still needs work and can be reached.
 func _next_build(unit: Unit) -> void:
+	var last = unit.build_site
 	unit.gather_state = ""
 	unit.build_site = null
 	while unit.gather_state == "" and not unit.build_queue.is_empty():
 		var site: Dictionary = unit.build_queue.pop_front()
 		if not site.done:
 			_head_to_site(unit, site)
+	# nothing else to build: start filling the depot, or working the farm, that was just finished
+	if unit.gather_state == "" and unit.player == 0 and last != null and last.progress >= 1.0:
+		if last.kind == "depot":
+			_gather_around(unit, last.sprite_position)
+		elif last.kind == "farm" and deposits.has(last.cell):
+			order_gather(unit, last.cell)   # waits beside it until the crop is ripe
+
+
+# Gather whatever resource is closest to a position (skipping any it cannot walk to).
+func _gather_around(unit: Unit, pos: Vector2) -> void:
+	var centre := world_to_cellf(pos)
+	var middle := world_to_cell(pos)
+	var options: Array[Vector2i] = []
+	for dx in range(-GATHER_AROUND, GATHER_AROUND + 1):
+		for dy in range(-GATHER_AROUND, GATHER_AROUND + 1):
+			var c := middle + Vector2i(dx, dy)
+			if deposits.has(c) and float(deposits[c].amount) > 0.0 and deposits[c].get("player", unit.player) == unit.player:
+				options.append(c)
+	options.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return Vector2(a).distance_squared_to(centre) < Vector2(b).distance_squared_to(centre))
+	for c in options.slice(0, 8):
+		order_gather(unit, c)
+		if unit.gather_state != "":
+			return
 
 
 # A fresh build order, replacing whatever was queued.
@@ -896,35 +1029,60 @@ func order_build(unit: Unit, site: Dictionary) -> void:
 	_head_to_site(unit, site)
 
 
+# Go (back) to a site that is already on the map, then carry on with the unit's other unfinished sites.
+func resume_build(unit: Unit, site: Dictionary) -> void:
+	var rest: Array = []
+	if unit.build_site != null:
+		rest.append(unit.build_site)   # the one it was on when it got interrupted
+	rest.append_array(unit.build_queue)
+	unit.build_queue = rest.filter(func(s: Dictionary) -> bool: return not s.done and not is_same(s, site))
+	_head_to_site(unit, site)
+
+
+# The player's unfinished site under the cursor, or null. Buildings are tall, so look "up" the sprite too.
+func site_at(point: Vector2):
+	for lift in [0.0, 16.0, 32.0, 48.0]:
+		var cell := world_to_cell(point + Vector2(0, lift))
+		if sites.has(cell) and sites[cell].player == 0 and (lift == 0.0 or not BUILDINGS[sites[cell].kind].get("farm", false)):
+			return sites[cell]
+		if occupied.has(cell) or deposits.has(cell):
+			return null   # something else is in front
+	return null
+
+
 func _head_to_site(unit: Unit, site: Dictionary) -> void:
 	unit.target = null
 	unit.gather_kind = ""
 	unit.build_site = site
 	unit.gather_tries = 0
 	unit.gather_state = "bgo"
-	if not _beside_site(unit, site) and not _approach_site(unit, site):
+	if _beside_site(unit, site):
+		unit.path.clear()   # already there, so forget any earlier move
+	elif not _approach_site(unit, site):
 		unit.gather_state = ""
 		unit.build_site = null
 
 
 func _beside_site(unit: Unit, site: Dictionary) -> bool:
 	var here := world_to_cell(unit.node.position)
-	var lo: Vector2i = site.cell
-	var hi: Vector2i = lo + Vector2i(site.size - 1, site.size - 1)
-	var dx := maxi(maxi(lo.x - here.x, here.x - hi.x), 0)
-	var dy := maxi(maxi(lo.y - here.y, here.y - hi.y), 0)
-	return maxi(dx, dy) <= 1
+	for c in site.cells:
+		if maxi(absi(c.x - here.x), absi(c.y - here.y)) <= 1:
+			return true
+	return false
 
 
 # Walk to a free cell touching the site.
 func _approach_site(unit: Unit, site: Dictionary) -> bool:
 	var here := world_to_cell(unit.node.position)
 	var cands: Array[Vector2i] = []
-	for dx in range(-1, site.size + 1):
-		for dy in range(-1, site.size + 1):
-			var c: Vector2i = site.cell + Vector2i(dx, dy)
-			if in_map(c) and not grid.is_point_solid(c):
-				cands.append(c)
+	var seen := {}
+	for part in site.cells:
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var c: Vector2i = part + Vector2i(dx, dy)
+				if not seen.has(c) and in_map(c) and not grid.is_point_solid(c):
+					cands.append(c)
+				seen[c] = true
 	cands.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return Vector2(a).distance_to(Vector2(here)) < Vector2(b).distance_to(Vector2(here)))
 	for i in mini(cands.size(), 10):
@@ -934,22 +1092,26 @@ func _approach_site(unit: Unit, site: Dictionary) -> bool:
 
 
 func _release_site(site: Dictionary) -> void:
+	site.sprite_position = site.sprite.position   # still needed once the sprite is gone
 	site.done = true
 	for c in site.cells:
 		sites.erase(c)
-		grid.set_point_solid(c, false)
+		grid.set_point_solid(c, water_depth.has(c))   # a cancelled bridge leaves water behind
 	if is_instance_valid(site.sprite):
 		site.sprite.queue_free()
 
 
 func _finish_site(site: Dictionary) -> void:
 	_release_site(site)
-	place(site.kind, site.cell, site.player, true)   # the real building (already paid for)
+	if site.has("plan"):
+		bridges.finish(site.kind, site.plan, site.player)
+	else:
+		place(site.kind, site.cell, site.player, true)   # the real building (already paid for)
 	if site.player == 0:
 		show_notice("%s finished" % BUILD_NAMES[site.kind])
 
 
-# Swing an axe at trees and a hammer while building; otherwise show the normal walk sheet.
+# Swing an axe at trees and a hammer while building, scoop water with a bucket; otherwise show the normal walk sheet.
 func _animate_work(unit: Unit) -> void:
 	if not unit.info.has("work"):
 		return
@@ -959,6 +1121,8 @@ func _animate_work(unit: Unit) -> void:
 	elif unit.gather_state == "work" and unit.path.is_empty():
 		if unit.gather_kind == "wood":
 			tool = "chop"
+		elif unit.gather_kind == "water":
+			tool = "bucket"
 		elif unit.gather_kind.ends_with("_ore") or unit.gather_kind == "silicon":
 			tool = "hammer"
 	if tool == unit.work_tool and tool == "":
@@ -976,7 +1140,7 @@ func _animate_work(unit: Unit) -> void:
 		unit.body.frame_coords = Vector2i(0, row)
 		unit.work_tool = tool
 	if tool != "":
-		unit.body.frame_coords.x = int(clock * WORK_FPS) % 8
+		unit.body.frame_coords.x = int(clock * (SCOOP_FPS if tool == "bucket" else WORK_FPS)) % 8
 
 
 func update_build(unit: Unit, delta: float) -> void:
@@ -990,7 +1154,7 @@ func update_build(unit: Unit, delta: float) -> void:
 		if _beside_site(unit, site):
 			unit.gather_state = "build"
 			if unit.info.get("walks", false):
-				unit.body.frame_coords.y = direction_row(cell_to_world(Vector2(site.cell) + Vector2(0.5, 0.5) * (site.size - 1)) - unit.node.position)
+				unit.body.frame_coords.y = direction_row(site.sprite.position - unit.node.position)
 		else:
 			unit.gather_tries += 1
 			if unit.gather_tries > 4 or not _approach_site(unit, site):
@@ -1003,7 +1167,10 @@ func update_build(unit: Unit, delta: float) -> void:
 	site.progress += delta / float(site.time)
 	var ratio := clampf(site.progress, 0.0, 1.0)
 	site.bar.ratio = ratio
-	site.sprite.modulate = Color(1, 1, 1, 0.35 + 0.6 * ratio)
+	if site.has("plan"):
+		bridges.show_progress(site, ratio)
+	else:
+		site.sprite.modulate = Color(1, 1, 1, 0.35 + 0.6 * ratio)
 	if site.progress >= 1.0:
 		_finish_site(site)
 
@@ -1011,8 +1178,9 @@ func update_build(unit: Unit, delta: float) -> void:
 func remove_at(cell: Vector2i) -> void:
 	if sites.has(cell):   # cancel a building site and get everything back
 		var site: Dictionary = sites[cell]
-		if site.player == 0:
-			refund(0, cost_of(site.kind), 1.0)
+		if site.player != 0:
+			return   # not yours
+		refund(0, site.get("cost", cost_of(site.kind)), 1.0)
 		_release_site(site)
 		return
 	if deposits.has(cell) and deposits[cell].kind == "farm":
@@ -1020,10 +1188,15 @@ func remove_at(cell: Vector2i) -> void:
 			refund(0, cost_of("farm"), 0.5)
 			_deplete(cell)
 		return
+	var bridge := bridges.at(cell)
+	if bridge != null:
+		if building_hp[bridge].player == 0:
+			destroy_building(bridge, false)
+		return
 	if cables.has(cell):
 		cables[cell].queue_free()
 		cables.erase(cell)
-	elif occupied.has(cell):
+	elif occupied.has(cell) and building_hp[occupied[cell]].player == 0:   # only your own
 		destroy_building(occupied[cell], false)
 	refresh_cables()
 
@@ -1155,6 +1328,9 @@ func move_unit(unit: Unit, delta: float) -> void:
 				unit.blocked = 0.0
 			elif blocker.path.is_empty():
 				nudge_aside(blocker, unit)
+			elif unit.blocked > BLOCK_GIVE_UP and blocker.player == unit.player:
+				unit.squeeze = SQUEEZE_TIME   # a crowd of your own, on a bridge for example: slip past
+				unit.blocked = 0.0
 			elif unit.blocked > BLOCK_GIVE_UP:
 				unit.path.clear()  # head-on with a moving unit: stop here
 				unit.blocked = 0.0
@@ -1173,6 +1349,8 @@ func blocking_unit(unit: Unit, pos: Vector2) -> Unit:
 			continue
 		if unit.squeeze > 0.0 and other.player == unit.player:
 			continue
+		if absf(pos.x - other.node.position.x) >= UNIT_GAP:
+			continue   # quick check first: most units are nowhere near
 		var now := unit.node.position - other.node.position
 		var then := pos - other.node.position
 		now.y *= 2.0
@@ -1558,6 +1736,11 @@ func update_tooltip() -> void:
 
 
 func describe_at(point: Vector2) -> String:
+	if is_bridge(mode) and bridge_plan.has("length"):
+		return "%d tiles long\nCosts %s" % [bridge_plan.length, cost_text(bridges.cost(mode, bridge_plan.length))]
+	var over := bridges.at(world_to_cell(point))
+	if over != null and unit_at(point) == null:
+		return "%s\nHealth %d / %d" % [BUILD_NAMES[building_hp[over].kind], building_hp[over].hp, building_hp[over].max]
 	var unit := unit_at(point)
 	if unit != null:
 		return describe_rover(unit) if unit.info.has("battery_wh") else ""
@@ -1573,6 +1756,8 @@ func describe_at(point: Vector2) -> String:
 		if lift == 0.0 and deposits.has(cell):
 			var d: Dictionary = deposits[cell]
 			var info: Dictionary = DEPOSITS[d.kind]
+			if d.get("growth", 1.0) < 1.0:
+				return "Farm\nGrowing: %d%%" % roundi(d.growth * 100.0)
 			return "%s\n%s: %d %s" % [d.get("name", info.name), d.get("resource", info.resource), d.amount, info.unit] + ("\n" + BIOMES[biome_at(cell)].name if d.kind == "tree" or d.kind == "ore" else "")
 	return ""
 
@@ -1661,7 +1846,7 @@ func shop_at(point: Vector2) -> Sprite2D:
 		var cell := world_to_cell(point + Vector2(0, lift))
 		if occupied.has(cell):
 			var b: Sprite2D = occupied[cell]
-			return b if building_hp[b].kind == "shop" else null
+			return b if building_hp[b].kind == "shop" and building_hp[b].player == 0 else null
 	return null
 
 
@@ -1954,18 +2139,32 @@ func _choose_build(kind: String) -> void:
 # A farm is a field workers harvest for food. It is a deposit (not a building): it runs out and disappears.
 func _place_farm(kind: String, cell: Vector2i, player: int) -> void:
 	var info: Dictionary = BUILDINGS[kind]
-	var sprite := _make_sprite(load(info.texture), info.anchor)
+	var sprite := _make_sprite(load(info.growth), info.anchor)
+	sprite.hframes = FARM_FRAMES
+	sprite.material = TeamColor.material(player, PLAYER_COLORS)
 	var shift: float = (info.size - 1) / 2.0
 	sprite.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
 	cable_layer.add_child(sprite)   # flat, so units always draw on top of it
 	var cells := footprint(cell, info.size)
-	var data := {"kind": "farm", "amount": float(info.food), "max": float(info.food), "sprite": sprite, "player": player, "cells": cells, "name": "Farm"}
+	var data := {"kind": "farm", "amount": float(info.food), "max": float(info.food), "sprite": sprite, "player": player, "cells": cells, "name": "Farm", "growth": 0.0}
+	farms.append(data)
 	for c in cells:
 		deposits[c] = data
 		grid.set_point_solid(c, true)
 	for unit in units:
 		if not unit.info.get("flies", false):
 			unit.path.clear()
+
+
+# Crops grow from seed; once ripe, a row disappears for every quarter of the food taken.
+func tick_farms(delta: float) -> void:
+	for farm in farms:
+		if farm.growth < 1.0:
+			farm.growth = minf(1.0, farm.growth + delta / FARM_GROW_SECONDS)
+			farm.sprite.frame = int(farm.growth * FARM_RIPE_FRAME)
+		else:
+			var rows_cut := int((1.0 - farm.amount / farm.max) * 4.0)
+			farm.sprite.frame = FARM_RIPE_FRAME + clampi(rows_cut, 0, 3)
 
 
 func selected_workers() -> Array[Unit]:
@@ -2103,6 +2302,8 @@ func _resume_gather(unit: Unit) -> void:
 func _deplete(cell: Vector2i) -> void:
 	var d: Dictionary = deposits[cell]
 	d.amount = 0.0
+	if d.kind == "farm":
+		farms = farms.filter(func(f: Dictionary) -> bool: return not is_same(f, d))
 	if d.kind != "water":   # trees, ore veins and farms disappear when used up
 		if d.has("sprite") and is_instance_valid(d.sprite):
 			d.sprite.queue_free()
@@ -2219,6 +2420,8 @@ func update_gather(unit: Unit, delta: float) -> void:
 				return
 			unit.gather_cell = adj
 			var d: Dictionary = deposits[adj]
+			if d.get("growth", 1.0) < 1.0:
+				return   # still growing: wait beside it
 			var take := minf(float(GATHER_RATE[unit.gather_kind]) * _boost(unit) * delta, minf(float(d.amount), CARRY_MAX - unit.carry))
 			unit.carry += take
 			unit.carry_kind = unit.gather_kind
@@ -2339,6 +2542,7 @@ func _build_command_panel(ui: CanvasLayer) -> void:
 	command_panel.offset_right = -12
 	command_panel.offset_top = -188
 	command_panel.offset_bottom = -12
+	command_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # extra text pushes the top up, never off the screen
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.05, 0.07, 0.1, 0.94)
 	box.border_color = Color("3fd8ff")
@@ -2350,17 +2554,17 @@ func _build_command_panel(ui: CanvasLayer) -> void:
 	row.add_theme_constant_override("separation", 16)
 	command_panel.add_child(row)
 	var info_col := VBoxContainer.new()
-	info_col.custom_minimum_size = Vector2(250, 0)
+	info_col.custom_minimum_size = Vector2(340, 0)
 	row.add_child(info_col)
 	panel_title = Label.new()
 	panel_title.add_theme_font_size_override("font_size", 18)
 	info_col.add_child(panel_title)
 	panel_detail = Label.new()
 	panel_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel_detail.custom_minimum_size = Vector2(250, 0)
+	panel_detail.custom_minimum_size = Vector2(340, 0)
 	info_col.add_child(panel_detail)
 	panel_buttons = GridContainer.new()
-	panel_buttons.columns = 6
+	panel_buttons.columns = 7
 	panel_buttons.add_theme_constant_override("h_separation", 6)
 	panel_buttons.add_theme_constant_override("v_separation", 6)
 	row.add_child(panel_buttons)
@@ -2395,7 +2599,7 @@ func _rebuild_panel(key: String) -> void:
 	if key.begins_with("w"):
 		for i in BUILD_MENU.size():
 			var kind: String = BUILD_MENU[i]
-			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind))]
+			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind)) + (" per tile of river\nPoint at the river to place it" if is_bridge(kind) else "")]
 			if is_locked(0, kind):
 				hover += "\nLOCKED: smelt some metal first (build a foundry)"
 			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
@@ -2473,7 +2677,7 @@ func update_command_panel(delta: float) -> void:
 				text += "\nTraining %s  %d%%   (%d in queue)" % [UNITS[e.kind].name, roundi(e.progress / UNITS[e.kind].build_time * 100.0), queue.size()]
 				if workers_alive(data.player) >= pop_cap(data.player):
 					text += "\nPaused: build a house to make room"
-		panel_detail.text = panel_hover if panel_hover != "" else text
+		panel_detail.text = text  # keep the queue in view; button help shows in the mouse tooltip
 		for unit_kind in panel_train_buttons:
 			var button: Button = panel_train_buttons[unit_kind]
 			button.disabled = not can_afford(data.player, UNITS[unit_kind].cost_res) or pop_used(data.player) >= pop_cap(data.player)
@@ -2492,7 +2696,7 @@ func target_at(point: Vector2):
 		var cell := world_to_cell(point + Vector2(0, lift))
 		if occupied.has(cell):
 			return occupied[cell]
-	return null
+	return bridges.at(world_to_cell(point))
 
 
 func target_valid(t) -> bool:
@@ -2528,6 +2732,9 @@ func update_attack(unit: Unit, delta: float) -> void:
 		unit.target = null
 		return
 	var tpos := target_pos(unit.target)
+	var bridge: bool = not unit.target is Unit and is_bridge(building_hp[unit.target].kind)
+	if bridge:
+		tpos = bridges.closest_spot(unit.target, unit.node.position)
 	var offset := tpos - unit.node.position
 	offset.y *= 2.0  # undo the isometric squash
 	if offset.length() <= unit.info.range:
@@ -2542,6 +2749,8 @@ func update_attack(unit: Unit, delta: float) -> void:
 		if unit.cooldown <= 0.0 and unit.turret_aligned:
 			unit.cooldown = unit.info.cooldown
 			fire(unit)
+			if bridge:
+				projectiles[-1].spot = tpos + Vector2(0, -Bridges.DECK_HEIGHT)
 	else:
 		unit.repath -= delta
 		if unit.path.is_empty() or unit.repath <= 0.0:
@@ -2616,7 +2825,7 @@ func update_projectiles(delta: float) -> void:
 		if not target_valid(shot.target):
 			projectiles.remove_at(i)
 			continue
-		var aim := aim_point(shot.target)
+		var aim: Vector2 = shot.get("spot", aim_point(shot.target))
 		if shot.pos.distance_to(aim) > 0.5:
 			shot.dir = (aim - shot.pos).normalized()
 		shot.pos = shot.pos.move_toward(aim, PROJECTILE_SPEED * delta)
@@ -2626,6 +2835,9 @@ func update_projectiles(delta: float) -> void:
 
 
 func hit(t, amount: float) -> void:
+	if alarm_timer <= 0.0 and starts.size() > 1 and target_player(t) == 0:
+		alarm_timer = 12.0
+		show_notice("You are under attack!")
 	if t is Unit:
 		t.hp = maxf(0.0, t.hp - amount)
 		t.bar.ratio = t.hp / t.max_hp
@@ -2672,7 +2884,9 @@ func destroy_building(building: Sprite2D, fade: bool) -> void:
 	else:   # removed on purpose: get half the cost back
 		var bdata: Dictionary = building_hp.get(building, {})
 		if not bdata.is_empty() and bdata.player < stock.size():
-			refund(bdata.player, cost_of(bdata.kind), 0.5)
+			refund(bdata.player, bdata.get("cost", cost_of(bdata.kind)), 0.5)
+	if building_hp.has(building) and is_bridge(building_hp[building].kind):
+		bridges.remove(building)
 	building_cells.erase(building)
 	town_queue.erase(building)
 	if selected_building == building:
@@ -2818,7 +3032,7 @@ func set_mode(new_mode: String) -> void:
 	elif mode == "emp":
 		ghost.texture = load("res://assets/buildings/emp_bomb_64.png")
 		ghost.offset = Vector2(-32, -53)
-	elif BUILDINGS.has(mode):
+	elif BUILDINGS.has(mode) and not is_bridge(mode):
 		ghost.texture = load(BUILDINGS[mode].texture)
 		ghost.offset = -BUILDINGS[mode].anchor
 	_update_help()
@@ -2827,7 +3041,7 @@ func set_mode(new_mode: String) -> void:
 func _update_help() -> void:
 	if demo != null:
 		return   # demos show their own text there
-	var names := {"select": "Select", "solar": "Solar panel", "cable": "Cable",
+	var names := {"bridge": "Timber bridge (point at a river)", "steel_bridge": "Steel bridge (point at a river)", "select": "Select", "solar": "Solar panel", "cable": "Cable",
 		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "remove": "Remove"}
 	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore, silicon or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
 
@@ -2889,7 +3103,9 @@ func _zoom(step: int) -> void:
 
 
 func _left_click(point: Vector2) -> void:
-	if BUILDINGS.has(mode):
+	if is_bridge(mode):
+		place(mode, world_to_cell(point))
+	elif BUILDINGS.has(mode):
 		place(mode, build_cell(point, BUILDINGS[mode].size))
 	elif mode == "emp":
 		place("emp", world_to_cell(point))
@@ -2960,6 +3176,18 @@ func _right_click(point: Vector2) -> void:
 		set_mode("select")
 		return
 	if selection.is_empty():
+		return
+	var site = site_at(point)
+	var builders := selected_workers()
+	if site != null and not builders.is_empty():
+		var building := false
+		for unit in builders:
+			resume_build(unit, site)
+			building = building or unit.gather_state != ""
+		if building:
+			mark_order(site.sprite.position, 32.0 * site.size, MARK_GATHER)
+		else:
+			show_notice("Workers can't reach that building site")
 		return
 	var spot := deposit_cell_at(point)
 	if spot != NO_CELL:
@@ -3080,6 +3308,7 @@ func _process(delta: float) -> void:
 	tick_power(delta)
 	tick_chargers(delta)
 	tick_foundries(delta)
+	tick_farms(delta)
 	update_production(delta)
 	update_town_production(delta)
 	update_command_panel(delta)
@@ -3090,6 +3319,15 @@ func _process(delta: float) -> void:
 	clock += delta
 	if demo != null:
 		demo.tick()
+	elif starts.size() > 1:
+		alarm_timer -= delta
+		for ai in enemies:
+			ai.tick(delta)
+		watch_timer -= delta
+		if watch_timer <= 0.0:
+			watch_timer = 0.4
+			tick_auto_target()
+			check_defeats()
 	for i in units.size():
 		var unit := units[i]
 		update_turret(unit, delta)
@@ -3100,6 +3338,11 @@ func _process(delta: float) -> void:
 			update_gather(unit, delta)
 		_animate_work(unit)   # first, so the walk sheet is back before move_unit writes walk frames
 		move_unit(unit, delta)
+		var lift: float = 0.0 if unit.info.get("flies", false) else bridges.lift_at(unit.node.position)
+		if lift != unit.lift:
+			for part in unit.node.get_children():
+				part.position.y -= lift - unit.lift
+			unit.lift = lift
 		_animate_work(unit)
 		if unit.info.has("battery_wh"):
 			var dock := world_to_cell(unit.node.position) if unit.path.is_empty() else NO_CELL
@@ -3120,6 +3363,10 @@ func _process(delta: float) -> void:
 
 
 func _update_ghost() -> void:
+	bridge_plan = {}
+	if is_bridge(mode):   # drawn as marked tiles, see _draw_overlay
+		bridge_plan = bridges.plan(world_to_cell(get_global_mouse_position()))
+		return
 	if mode != "cable" and mode != "emp" and not BUILDINGS.has(mode):
 		return
 	var size: int = BUILDINGS[mode].size if BUILDINGS.has(mode) else 1
@@ -3196,14 +3443,16 @@ func _draw_minimap() -> void:
 		minimap.draw_colored_polygon(entry[0], entry[1])
 	for cell in cables:
 		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), Color("c9a227"))
+	for cell in bridges.cells:
+		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("c98a4b"))
 	for cell in occupied:
-		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("d8d8d8"))
+		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("d8d8d8") if building_hp[occupied[cell]].player == 0 else PLAYER_COLORS[building_hp[occupied[cell]].player])
 	for cell in deposits:
 		if deposits[cell].kind == "water":
 			continue
 		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), DEPOSITS[deposits[cell].kind].color)
 	for unit in units:
-		var color := Color.WHITE if selection.has(unit) else Color("4fd0ff")
+		var color: Color = Color.WHITE if selection.has(unit) else PLAYER_COLORS[unit.player]
 		minimap.draw_circle(world_to_mini(unit.node.position), 2.0, color)
 	var view := Rect2(camera.position - get_viewport_rect().size / camera.zoom / 2.0, get_viewport_rect().size / camera.zoom)
 	var corner := world_to_mini(view.position)
@@ -3236,6 +3485,11 @@ func _draw_ground(ground: Node2D) -> void:
 
 
 func _draw_overlay() -> void:
+	if is_bridge(mode):
+		var fits := not bridge_plan.has("error") and can_afford(0, bridges.cost(mode, bridge_plan.length))
+		var color := Color(0.5, 1.0, 0.5, 0.45) if fits else Color(1.0, 0.3, 0.3, 0.45)
+		for c in bridge_plan.get("cells", [world_to_cell(get_global_mouse_position())]):
+			overlay.draw_colored_polygon(_diamond(cell_to_world(Vector2(c))), color)
 	for unit in units:   # a little coloured block over a worker who is carrying something
 		if unit.carry > 0.5:
 			var color: Color = RESOURCES[unit.carry_kind].color
@@ -3257,13 +3511,13 @@ func _draw_overlay() -> void:
 			var ring := PackedVector2Array()
 			for i in 25:
 				var t := TAU * i / 24.0
-				ring.append(unit.node.position + Vector2(cos(t) * 12.0, sin(t) * 6.0))
+				ring.append(unit.node.position + Vector2(cos(t) * 12.0, sin(t) * 6.0 - unit.lift))
 			overlay.draw_polyline(ring, PLAYER_COLORS[unit.player], 1.5)
 	for unit in selection:
 		var ring := PackedVector2Array()
 		for i in 25:
 			var t := TAU * i / 24.0
-			ring.append(unit.node.position + Vector2(cos(t) * 16.0, sin(t) * 8.0))
+			ring.append(unit.node.position + Vector2(cos(t) * 16.0, sin(t) * 8.0 - unit.lift))
 		overlay.draw_polyline(ring, Color.WHITE, 1.0)
 	if dragging and is_box_drag():
 		var box := Rect2(drag_start, get_global_mouse_position() - drag_start).abs()

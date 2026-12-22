@@ -1,6 +1,8 @@
-# Renders the worker's work animations: swinging an axe (chopping trees) and a hammer (building).
+# Renders the worker's work animations: swinging an axe (chopping trees) and a hammer (building),
+# and scooping water with a bucket.
 #   blender -b --factory-startup --python art_source/work_cycle.py
-# Writes game/assets/units/human_chop.png and human_hammer.png.
+# Writes game/assets/units/human_chop.png, human_hammer.png and human_bucket.png.
+# Set ONLY=axe, hammer or bucket in front of the command to render just that sheet.
 # Sheet layout: 8 columns (animation frames) x 8 rows of directions (S, SE, E, NE, N, NW, W, SW),
 # frames are 96x96 (bigger than the 64x64 walk frames so the raised tool is not cut off).
 # Ground point in a frame: (48, 69).
@@ -64,6 +66,35 @@ def box(name, center, dim, mat):
     return o
 
 
+STEEL_LIGHT = material("W_Bucket", (0.60, 0.64, 0.68), 0.45, 0.2)
+WATER = material("W_Water", (0.10, 0.55, 0.95), 0.2)
+
+
+# An open bucket: a cone that is wider at the top, with a floor. z is the height of its bottom.
+def bucket_shell(name, x, y, z, r_low, r_high, height, mat, solid=False, sides=16):
+    verts, faces = [], []
+    floor = height if solid else 0.03   # solid = filled to the brim (used for the water)
+    for radius, h in ((r_low, 0.0), (r_high, height), (r_high - 0.03, height), (r_low - 0.03, floor)):
+        for i in range(sides):
+            a = 2 * math.pi * i / sides
+            verts.append((radius * math.cos(a), radius * math.sin(a), h))
+    for ring in range(3):
+        for i in range(sides):
+            j = (i + 1) % sides
+            faces.append((ring * sides + i, ring * sides + j, (ring + 1) * sides + j, (ring + 1) * sides + i))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range(3 * sides, 4 * sides)))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    o = bpy.data.objects.new(name, mesh)
+    o.location = (x, y, z)
+    o.parent = root
+    o.data.materials.append(mat)
+    sc.collection.objects.link(o)
+    return o
+
+
 HAND = Vector((-0.37, 0.0, 0.99))          # right hand when the arm hangs
 SHOULDER = (-0.37, 0, 1.6)
 ELBOW = (-0.37, 0, 1.32)
@@ -78,6 +109,14 @@ def make_tool(kind):
         parts.append(box("Tool_Handle", (hx, hy, 1.32), (0.08, 0.08, 0.86), WOOD))
         parts.append(box("Tool_Head", (hx, hy - 0.1, 1.68), (0.07, 0.34, 0.26), STEEL))
         parts.append(box("Tool_Back", (hx, hy + 0.12, 1.68), (0.09, 0.1, 0.16), DARK))
+    elif kind == "bucket":   # hangs below the hand
+        low = HAND.z - 0.60
+        parts.append(bucket_shell("Tool_Bucket", hx, hy, low, 0.16, 0.23, 0.38, STEEL_LIGHT))
+        parts.append(bucket_shell("Tool_Water", hx, hy, low + 0.30, 0.19, 0.235, 0.09, WATER, solid=True))
+        for side in (-1, 1):   # the wire handle, up to the hand
+            wire = box("Tool_Wire", (hx + side * 0.11, hy, HAND.z - 0.11), (0.04, 0.04, 0.32), DARK)
+            wire.rotation_euler = (0, side * math.radians(-45), 0)
+            parts.append(wire)
     else:
         parts.append(box("Tool_Handle", (hx, hy, 1.2), (0.08, 0.08, 0.62), WOOD))
         parts.append(box("Tool_Head", (hx, hy, 1.56), (0.16, 0.34, 0.17), DARK))
@@ -119,6 +158,36 @@ def pose(frame, tool_parts):
     return LEAN * s
 
 
+# Scooping water: b is how far down the worker bends (0 upright, 1 bucket at the water),
+# tip is how much the bucket is tilted, and it is full from the bottom of the scoop on.
+SCOOP = [(0.0, 0, False), (0.5, 15, False), (1.0, 60, False), (1.0, 25, True),
+         (0.65, 0, True), (0.25, 0, True), (0.0, 0, True), (0.0, 0, True)]
+HIP = (0, 0, 0.98)
+LEGS = ("Boot", "Shin", "Knee", "Thigh", "Hips", "Belt", "Pouch")
+
+
+def pose_bucket(frame, tool_parts):
+    b, tip, full = SCOOP[frame]
+    torso = turn(HIP, math.radians(58) * b)
+    for n, m in base.items():
+        objs[n].matrix_basis = m if n.startswith(LEGS) else torso @ m
+    # upright: elbow bent, bucket held in front. Bent over: the arm reaches straight down and forward.
+    arm = torso @ turn(SHOULDER, math.radians(-30 - 58 * b))
+    fore = arm @ turn(ELBOW, math.radians(-50) * (1.0 - b))
+    apply("UpperArm_R", arm)
+    apply("Forearm_R", fore)
+    apply("Hand_R", fore)
+    off = torso @ turn((0.37, 0, 1.6), math.radians(-35) * b)   # other hand towards the knee
+    for n in ("UpperArm_L", "Forearm_L", "Hand_L"):
+        apply(n, off)
+    m = Matrix.Translation(fore @ HAND) @ Matrix.Rotation(math.radians(tip), 4, "X") @ Matrix.Translation(-HAND)
+    for part, rest in tool_parts:
+        part.matrix_basis = m @ rest
+        if part.name.startswith("Tool_Water"):
+            part.hide_render = not full
+    return 0.0
+
+
 def render_sprite():
     bpy.ops.render.render(write_still=True, scene=sc.name)
     im = bpy.data.images.load(tmp, check_existing=False)
@@ -152,12 +221,14 @@ def save(a, path):
     bpy.data.images.remove(im)
 
 
-for kind, name in (("axe", "human_chop.png"), ("hammer", "human_hammer.png")):
+for kind, name in (("axe", "human_chop.png"), ("hammer", "human_hammer.png"), ("bucket", "human_bucket.png")):
+    if os.environ.get("ONLY", kind) != kind:
+        continue
     parts = make_tool(kind)
     sheet = np.zeros((8 * CELL, 8 * CELL, 4), np.float32)
     for row in range(8):
         for col in range(8):
-            lean = pose(col, parts)
+            lean = pose_bucket(col, parts) if kind == "bucket" else pose(col, parts)
             root.rotation_euler = (lean, 0, math.radians(45 * row))
             root.location.z = 0
             sheet[row * CELL:(row + 1) * CELL, col * CELL:(col + 1) * CELL] = render_sprite()
