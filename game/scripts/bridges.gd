@@ -7,7 +7,7 @@ extends RefCounted
 const MAX_LENGTH := 30            # tiles of water one bridge can cross
 const DECK_HEIGHT := 11.0         # pixels the walking surface is above the ground
 const ANCHOR := Vector2(64, 83)
-const TeamColor := preload("res://team_color.gd")
+const TeamColor := preload("res://scripts/team_color.gd")
 
 var main
 var cells := {}                   # cell -> the plan of the bridge covering it, plus "node"

@@ -1,16 +1,16 @@
 # Robot charging station (1 tile). Three looks were tried; C (covered dock) was chosen.
-#   blender -b --factory-startup --python art_source/charging_station.py
+#   blender -b --factory-startup --python art_source/scripts/charging_station.py
 # Output:
 #   game/assets/buildings/charger_64.png              (option C, 64x64, ground point (32, 53))
 #   art_source/previews/charging_station_preview.png  (top: A, B, C enlarged; bottom: game size next to game art)
-#   art_source/charging_station.blend                 (all three side by side, to look at / edit)
+#   art_source/models/charging_station.blend                 (all three side by side, to look at / edit)
 import bpy, math, os
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 
 # borrow the camera, lights, box() and sprite renderer from the ore script, without rendering the ores
-src = open(os.path.join(HERE, "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
+src = open(os.path.join(HERE, "scripts", "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
 exec(compile(src, "ore_deposit.py", "exec"))
 
 sc.name = "Charger_Sprite"
@@ -131,5 +131,5 @@ for v in (1, 2, 3):
     build(v, ox=(v - 1) * 3.0)
 for m in MAT.values():  # show the colours in Blender's solid viewport too
     m.diffuse_color = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "charging_station.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "charging_station.blend"))
 print("charger preview done")

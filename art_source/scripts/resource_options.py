@@ -1,19 +1,19 @@
 # Possible replacements for the resource deposits: two looks (A, B) per resource and a third for copper, each with its own silhouette and colour.
-#   blender -b --factory-startup --python art_source/resource_options.py
+#   blender -b --factory-startup --python art_source/scripts/resource_options.py
 # Chosen for the game: iron B, copper C, silver B, silicon A (see CHOSEN). Trees keep their old art.
 # Output:
 #   game/assets/resources/ore_1_64.png .. ore_3_64.png, silicon_64.png   (the chosen ones)
 #   art_source/previews/resource_options/<name>.png       (64x64 sprites, ground point (32, 53))
 #   art_source/previews/resource_options_preview.png      (rows: in the game now, A, B, C enlarged; bottom: the same at game size)
-#   art_source/resource_options.blend                     (every option laid out and labelled, row A in front of row B)
+#   art_source/models/resource_options.blend                     (every option laid out and labelled, row A in front of row B)
 import bpy, math, os, random
 import numpy as np
 from mathutils import Vector, Matrix, noise
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 
 # borrow the camera, lights, box() and sprite renderer from the ore script, without rendering the ores
-src = open(os.path.join(HERE, "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
+src = open(os.path.join(HERE, "scripts", "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
 exec(compile(src, "ore_deposit.py", "exec"))
 
 sc.name = "Resource_Options"
@@ -300,5 +300,5 @@ for j, row in enumerate(ROWS):
         OFF = Vector((i * 3.0, j * 7.0, 0))
         make()
         label(LABELS[j][i], (i * 3.0, j * 7.0 - 1.5, 0.1))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "resource_options.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "resource_options.blend"))
 print("options done")

@@ -1,5 +1,5 @@
 # Renders the farm's growing animation, using the farm model, camera and helpers from town_buildings.py.
-#   blender -b --factory-startup --python art_source/farm_growth.py
+#   blender -b --factory-startup --python art_source/scripts/farm_growth.py
 # Writes game/assets/buildings/farm_growth.png: 10 frames of 128x128 in a row, ground point (64, 83).
 #   frames 0-6  seeds, sprouts, growing, ripe
 #   frames 7-9  ripe with one, two and three of the four rows harvested

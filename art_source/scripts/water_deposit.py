@@ -1,13 +1,13 @@
 # SUPERSEDED: the game now draws water as terrain (see make_lakes in game/main.gd), so these sprites
 # are no longer in game/assets. Kept only as art reference.
 # Builds and renders the water deposits (springs, ponds, lakes, great lakes) for the map.
-#   blender -b --factory-startup --python art_source/water_deposit.py
+#   blender -b --factory-startup --python art_source/scripts/water_deposit.py
 # Output (game/assets/resources/), ground point = (W/2, W/2 + 19):
 #   water_spring_{1,2}_64.png    1x1 tile   (64 px)
 #   water_{1,2,3}_128.png        2x2 tiles  (128 px)   the original ponds
 #   water_lake_{1,2}_192.png     3x3 tiles  (192 px)
 #   water_great_{1,2}_256.png    4x4 tiles  (256 px)
-#   art_source/water_deposit.blend              (all of them side by side, to look at / edit)
+#   art_source/models/water_deposit.blend              (all of them side by side, to look at / edit)
 #   art_source/previews/water_deposit_preview.png
 # Same camera and lights as the buildings (copied from energy_station.blend). Only the
 # camera's ortho scale grows with the footprint, so every sprite has the same pixel scale.
@@ -16,11 +16,11 @@
 import bpy, math, os, random
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 PROJECT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(PROJECT, "game", "assets", "resources")
 PREVIEW = os.path.join(HERE, "previews", "water_deposit_preview.png")
-BLEND = os.path.join(HERE, "water_deposit.blend")
+BLEND = os.path.join(HERE, "models", "water_deposit.blend")
 
 # name, tiles per side, water radius, stretch, rng seed
 SPRITES = [
@@ -38,7 +38,7 @@ BANK = {1: 0.5, 2: 0.75, 3: 0.9, 4: 0.95}   # width of the muddy bank by size
 RENDER_PER_TILE = 512
 PX_PER_TILE = 64
 
-with bpy.data.libraries.load(os.path.join(HERE, "energy_station.blend"), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(HERE, "models", "energy_station.blend"), link=False) as (src, dst):
     dst.scenes = ["Station_Sprite"]
 sc = dst.scenes[0]
 for other in [s for s in bpy.data.scenes if s != sc]:

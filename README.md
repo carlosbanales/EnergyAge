@@ -10,8 +10,13 @@ No Godot needed. These are 64-bit (x86_64) builds.
 - **Linux:** [EnergyAge-linux.tar.gz](https://github.com/carlosbanales/EnergyAge/releases/latest/download/EnergyAge-linux.tar.gz). Extract with `tar -xzf EnergyAge-linux.tar.gz`, then run `./EnergyAge.x86_64`.
 
 ## Layout
-- `game/` Godot project (`assets/{buildings,units,cables,effects,resources}` are the only art the game uses)
-- `art_source/` Blender files and render scripts
+- `game/` Godot project
+  - `scripts/` all the game code (`main.gd` is the game itself)
+  - `assets/{buildings,units,cables,effects,resources}` the only art the game uses
+  - `tests/` simulations that play parts of the game without a window
+- `art_source/` where the art is made
+  - `models/` Blender files
+  - `scripts/` Python scripts that build the models and render the sprites
   - `previews/` contact sheets and preview renders
   - `renders/` large reference renders
 
@@ -30,6 +35,7 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Right-click an enemy unit or building | Attack it. There is no friendly fire: right-clicking your own side just moves there |
 | Right-click a tree or water with workers selected | Gather it, carry it to the nearest town center or depot, repeat |
 | Right-click an unfinished building with workers selected | Go build it, or help the workers already there |
+| Click a town center or house, then E | Train an engineer (100 food, 12 s) |
 | Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
 | Esc or right-click | Back to select. Esc again with nothing selected pauses, with a way back to the main menu |
@@ -37,7 +43,7 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Mouse wheel | Zoom |
 
 ## Sprite ground points (pixels from top left)
-human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer and human_bucket sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
+human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer, human_bucket and engineer_hammer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
 energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
 
 ## Next ideas
@@ -51,10 +57,10 @@ Energy stations are batteries (10 kWh; the clock runs 120x so you can watch them
 A charged station pushes 100% out of every side. It only charges if at least 50% signal
 reaches it from a solar panel (through cables and repeaters).
 Not enough generation means a brownout: machines run slowly. Hover over anything to see its numbers.
-Repeater art: `art_source/repeater.blend`.
+Repeater art: `art_source/models/repeater.blend`.
 
 Charging station (20 wood, 20 iron, 15 copper; draws 300 W): while powered it repairs your robots within about 2 tiles,
-10 health per second, slower in a brownout. Workers are human and are not affected. Art: `art_source/charging_station.py`.
+10 health per second, slower in a brownout. Workers are human and are not affected. Art: `art_source/scripts/charging_station.py`.
 
 ## Machine shop
 Left-click a machine shop to open its menu. Each robot costs watt-hours out of the batteries on the
@@ -63,15 +69,15 @@ cyborg 600 Wh / 12 s, robot dog 500 Wh / 10 s, tank 2.4 kWh / 30 s, drones 400 /
 New robots appear beside the shop. Queue up to 5; "Cancel last" refunds the energy.
 
 ## Human worker (art only so far)
-`art_source/human.blend` is built by `art_source/human_build.py`; the walk sheet
+`art_source/models/human.blend` is built by `art_source/scripts/human_build.py`; the walk sheet
 `game/assets/units/human_walk.png` (same 9x8 layout as the cyborg) comes from
-`UNIT=human blender -b --factory-startup --python art_source/walk_cycle.py`.
+`UNIT=human blender -b --factory-startup --python art_source/scripts/walk_cycle.py`.
 Not wired into the game yet.
 
 ## Cargo rover
 A battery on wheels, built at the machine shop (40 iron, 40 copper). Park it on or beside a cable or building
 and it acts as a small energy station (3 kWh, up to 1 kW). It charges by the same rule as a station, keeps its charge
-while driving, and can then power machines somewhere else. It has no weapon. Art: `art_source/cargo_rover.py`.
+while driving, and can then power machines somewhere else. It has no weapon. Art: `art_source/scripts/cargo_rover.py`.
 
 ## Economy
 Resources: wood (trees), water (lakes), food (farms), three ores (rock veins): iron (dark boulders with rusty tops), copper (sharp copper rocks with green tops) and silver (cracked blue-grey boulder with bright crystals), and silicon (purple quartz in sand). Each player starts with 300 wood, 100 water,
@@ -82,6 +88,9 @@ leaves a see-through building site with a progress bar, and the selected workers
 done (3 seconds per tile of width for one worker, so a 2x2 house takes 6 s; more workers are faster). X on a site cancels it
 and refunds everything. Power buildings (solar, cable, station, data center, repeater, machine shop, EMP)
 unlock after a foundry makes your first metal. Costs are the `cost` entries in `BUILDINGS` in `main.gd`.
+
+Engineers cost twice as much as a worker. Only they can build solar panels, cables, energy stations, data centers, repeaters,
+machine shops, charging stations, EMPs and steel bridges (`ENGINEER_KINDS`). They can build everything else too, but do not gather.
 
 Place several sites in a row and the workers build them all, oldest first. A move, gather or attack order interrupts them,
 and the next building placed starts a new list. Right-click an unfinished site to send workers back to it; they then carry on
@@ -102,10 +111,10 @@ robots, paid in iron, food and wood.
 Foundry (60 wood, 20 iron ore): each one turns 1 ore per second from your stock into metal, choosing the metal you have
 least of, and burns 1 wood per 4 ore. It needs no power. Cables cost copper; solar panels silicon, silver and copper (silicon needs no smelting); repeaters,
 stations, data centers and EMPs iron and copper; the machine shop and robots iron.
-Workers swing an axe at trees, a hammer (also for ore) when building, and scoop water with a bucket (`art_source/work_cycle.py` renders the sheets).
-Art: `art_source/town_buildings.py` (town center, depot, house, farm), `art_source/farm_growth.py` (the growing farm, 10 frames of 128 px), `art_source/resource_options.py` (iron, copper and silver ore, silicon, plus unused alternatives),
-`art_source/ore_deposit.py` (old ore veins; other scripts reuse its camera and helpers),
-`art_source/foundry.py` (foundry).
+Workers swing an axe at trees, a hammer (also for ore) when building, and scoop water with a bucket (`art_source/scripts/work_cycle.py` renders the sheets).
+Art: `art_source/scripts/town_buildings.py` (town center, depot, house, farm), `art_source/scripts/farm_growth.py` (the growing farm, 10 frames of 128 px), `art_source/scripts/resource_options.py` (iron, copper and silver ore, silicon, plus unused alternatives),
+`art_source/scripts/ore_deposit.py` (old ore veins; other scripts reuse its camera and helpers),
+`art_source/scripts/foundry.py` (foundry), `art_source/scripts/engineer.py` (engineer; the header has the commands for its sprites).
 
 ## Players and regions
 In single player you pick 1-8 players (you plus computer enemies). Each gets a start point on a ring
@@ -126,11 +135,11 @@ It is 2 tiles wide with a ramp on each bank, and everybody can use it, enemies t
 | Bridge | Cost per tile | Build time per tile (1 worker) | Health | Needs |
 |---|---|---|---|---|
 | Timber | 6 wood | 0.6 s | 200 | nothing |
-| Steel | 8 iron, 2 wood | 3 s | 1200 | first smelted metal |
+| Steel | 8 iron, 2 wood | 3 s | 1200 | first smelted metal, an engineer |
 
 Right-click an enemy bridge to shoot it, or X to remove your own (half the cost back). Ground units on it when it goes are lost.
-Code: `game/bridges.gd`. Art: `art_source/bridge_pieces.py` renders the repeating pieces (4 columns x 2 directions, 128 px, ground point (64, 83));
-`art_source/bridge_options.py` has the four original designs.
+Code: `game/scripts/bridges.gd`. Art: `art_source/scripts/bridge_pieces.py` renders the repeating pieces (4 columns x 2 directions, 128 px, ground point (64, 83));
+`art_source/scripts/bridge_options.py` has the four original designs.
 
 ## Enemies, winning and losing
 Each enemy (`enemy_ai.gd`) plays by the same rules as you: its workers gather and build houses, farms, a foundry, a
@@ -152,7 +161,7 @@ lake's amount depends on its size (shown when you hover it). Same layout every g
 
 Trees (`DEPOSITS`, `_scatter_deposits`) are sprites in groves plus loners, about 750, 30 wood each, all the same
 resource. They block building and walking. Art: `game/assets/resources/tree_{1,2,3}_64.png` (oak, pine, poplar),
-ground point (32, 53), built by `art_source/tree_deposit.py` (`art_source/trees.blend`). Autumn-coloured
+ground point (32, 53), built by `art_source/scripts/tree_deposit.py` (`art_source/models/trees.blend`). Autumn-coloured
 variants exist in that script but are switched off for now.
-`art_source/water_deposit.py` made the old pond sprites; it is no longer used by the game.
+`art_source/scripts/water_deposit.py` made the old pond sprites; it is no longer used by the game.
 Gathering is not built yet. Planned: iron, copper, silicon, lithium, coal and more, plus a gather action.

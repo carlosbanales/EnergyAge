@@ -1,14 +1,14 @@
-# Builds art_source/human.blend: the starting worker every player begins with.
+# Builds art_source/models/human.blend: the starting worker every player begins with.
 # It copies the camera, lights, world and render settings from cyborg.blend so the human
 # matches the other units, then adds blocky body parts named like the cyborg's
 # (Thigh_L, Knee_L, Shin_L, Boot_L, UpperArm_L, ...) so walk_cycle.py can animate it.
-#   blender -b --factory-startup --python art_source/human_build.py
+#   blender -b --factory-startup --python art_source/scripts/human_build.py
 # Faces -Y (toward the camera). About 2.1 units tall, like the cyborg.
 import bpy, os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "cyborg.blend")
-OUT = os.path.join(HERE, "human.blend")
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
+SRC = os.path.join(HERE, "models", "cyborg.blend")
+OUT = os.path.join(HERE, "models", "human.blend")
 
 with bpy.data.libraries.load(SRC, link=False) as (src, dst):
     dst.scenes = ["Cyborg_Sprite"]

@@ -80,7 +80,7 @@ func _process(_delta: float) -> bool:
 			squad = []
 			main.selection.clear()
 			for cell in main.spread_cells(_bank(not near), 4).slice(0, 4):
-				squad.append(main.spawn("human", [cell]))
+				squad.append(main.spawn("engineer" if kind == "steel_bridge" else "human", [cell]))
 				main.selection.append(squad[-1])
 			main.camera.position = main.cell_to_world(Vector2(spot))
 			main.camera.zoom = Vector2(1.5, 1.5)

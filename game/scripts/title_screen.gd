@@ -5,9 +5,9 @@ extends Node
 signal play(players: int)
 signal demo(id: String)
 
-const Settings := preload("res://settings.gd")
-const Demos := preload("res://demos.gd")
-const PixelText := preload("res://pixel_text.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Demos := preload("res://scripts/demos.gd")
+const PixelText := preload("res://scripts/pixel_text.gd")
 
 const NIGHT := Color(0.25, 0.30, 0.52)
 const INK := Color("070b1a")

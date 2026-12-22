@@ -1,6 +1,6 @@
 # Renders the two bridges in the game (designs A and C of bridge_options.py) as pieces, one tile long and two wide,
 # that repeat to cross any river.
-#   blender -b --factory-startup --python art_source/bridge_pieces.py
+#   blender -b --factory-startup --python art_source/scripts/bridge_pieces.py
 # Writes game/assets/buildings/bridge_timber.png and bridge_steel.png: 4 columns x 2 rows of 128x128 frames.
 #   columns: end with the ramp down at the low end, middle, middle (variant), end with the ramp at the high end
 #   rows: bridge along the grid's x (up and to the right), along y (up and to the left)
@@ -9,8 +9,8 @@
 # Draw the pieces from far to near. The walking surface is 11 pixels above the ground.
 import os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-exec(open(os.path.join(HERE, "bridge_options.py")).read().split("# A: planks")[0])
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
+exec(open(os.path.join(HERE, "scripts", "bridge_options.py")).read().split("# A: planks")[0])
 
 far = 1   # which side (local y) is away from the camera: the tall railing goes there
 

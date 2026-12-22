@@ -1,7 +1,7 @@
 # Four bridge designs to choose from. Nothing here goes into the game yet.
-#   blender -b --factory-startup --python art_source/bridge_options.py
+#   blender -b --factory-startup --python art_source/scripts/bridge_options.py
 # Output:
-#   art_source/bridge_options.blend                 (all four side by side with labels, to look around)
+#   art_source/models/bridge_options.blend                 (all four side by side with labels, to look around)
 #   art_source/previews/bridge_options_preview.png  (large render)
 #   art_source/previews/bridge_options_pixels.png   (the same in the game's pixel style, enlarged 2x)
 # Scale: 1 tile = 2 units. Each bridge crosses 5 tiles of water and is 2 tiles wide, with ramps on the banks.
@@ -9,8 +9,8 @@
 import os
 
 # camera, lights, materials and box() from town_buildings.py, without rendering the buildings
-HERE = os.path.dirname(os.path.abspath(__file__))
-exec(open(os.path.join(HERE, "town_buildings.py")).read().split("os.makedirs(OUT_DIR")[0])
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
+exec(open(os.path.join(HERE, "scripts", "town_buildings.py")).read().split("os.makedirs(OUT_DIR")[0])
 from mathutils import Vector
 
 sc.name = "Bridge_Options"
@@ -178,7 +178,7 @@ def energy():
 
 
 # One worker model, copied onto every bridge to show the size.
-with bpy.data.libraries.load(os.path.join(HERE, "human.blend"), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(HERE, "models", "human.blend"), link=False) as (src, dst):
     dst.scenes = ["Human_Sprite"]
 human = dst.scenes[0]
 body = [(o.data, o.matrix_parent_inverse @ o.matrix_basis) for o in human.collection.all_objects if o.type == "MESH"]
@@ -257,5 +257,5 @@ for screen in bpy.data.screens:
             area.spaces[0].region_3d.view_perspective = "CAMERA"
             area.spaces[0].shading.type = "RENDERED"
             area.spaces[0].overlay.show_overlays = False
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "bridge_options.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "bridge_options.blend"))
 print("bridge options done")

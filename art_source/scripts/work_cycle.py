@@ -1,7 +1,8 @@
 # Renders the worker's work animations: swinging an axe (chopping trees) and a hammer (building),
 # and scooping water with a bucket.
-#   blender -b --factory-startup --python art_source/work_cycle.py
+#   blender -b --factory-startup --python art_source/scripts/work_cycle.py
 # Writes game/assets/units/human_chop.png, human_hammer.png and human_bucket.png.
+# UNIT=engineer in front of the command makes engineer_hammer.png instead (engineers only build).
 # Set ONLY=axe, hammer or bucket in front of the command to render just that sheet.
 # Sheet layout: 8 columns (animation frames) x 8 rows of directions (S, SE, E, NE, N, NW, W, SW),
 # frames are 96x96 (bigger than the 64x64 walk frames so the raised tool is not cut off).
@@ -9,15 +10,23 @@
 import bpy, math, os, numpy as np
 from mathutils import Matrix, Vector
 
-PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-with bpy.data.libraries.load(os.path.join(PROJECT, "art_source", "human.blend"), link=False) as (src, dst):
-    dst.scenes = ["Human_Sprite"]
+PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+UNIT = os.environ.get("UNIT", "human")
+with bpy.data.libraries.load(os.path.join(PROJECT, "art_source", "models", UNIT + ".blend"), link=False) as (src, dst):
+    dst.scenes = [UNIT.capitalize() + "_Sprite"]
 sc = dst.scenes[0]
 bpy.context.window.scene = sc
 objs = {o.name.split(".")[0]: o for o in sc.collection.objects}
-root = objs["Human_Root"]
+root = objs[UNIT.capitalize() + "_Root"]
+for n, o in objs.items():
+    if n.startswith("Blueprint"):
+        o.hide_render = True   # put down while hammering
 bpy.context.view_layer.update()
 base = {n: o.matrix_basis.copy() for n, o in objs.items() if o.parent == root}
+followers = {}   # body part -> clothes and gear that move with it (see engineer.py)
+for n in base:
+    if "follow" in objs[n]:
+        followers.setdefault(objs[n]["follow"], []).append(n)
 
 CELL = 96
 RENDER = 768
@@ -126,8 +135,9 @@ def make_tool(kind):
 
 
 def apply(name, m):
-    if name in base:
-        objs[name].matrix_basis = m @ base[name]
+    for n in [name] + followers.get(name, []):
+        if n in base:
+            objs[n].matrix_basis = m @ base[n]
 
 
 # s runs 0 (tool raised) to 1 (tool strikes)
@@ -224,6 +234,10 @@ def save(a, path):
 for kind, name in (("axe", "human_chop.png"), ("hammer", "human_hammer.png"), ("bucket", "human_bucket.png")):
     if os.environ.get("ONLY", kind) != kind:
         continue
+    if UNIT != "human":
+        if kind != "hammer":
+            continue
+        name = name.replace("human", UNIT)
     parts = make_tool(kind)
     sheet = np.zeros((8 * CELL, 8 * CELL, 4), np.float32)
     for row in range(8):

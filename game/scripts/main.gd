@@ -4,13 +4,13 @@ extends Node2D
 
 const MAP_MIN := -120
 const MAP_SIZE := 240
-const Settings := preload("res://settings.gd")
-const Demos := preload("res://demos.gd")
-const TitleScreen := preload("res://title_screen.gd")
-const PauseMenu := preload("res://pause_menu.gd")
-const Bridges := preload("res://bridges.gd")
-const EnemyAI := preload("res://enemy_ai.gd")
-const TeamColor := preload("res://team_color.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Demos := preload("res://scripts/demos.gd")
+const TitleScreen := preload("res://scripts/title_screen.gd")
+const PauseMenu := preload("res://scripts/pause_menu.gd")
+const Bridges := preload("res://scripts/bridges.gd")
+const EnemyAI := preload("res://scripts/enemy_ai.gd")
+const TeamColor := preload("res://scripts/team_color.gd")
 const PAN_SPEED := 500.0
 const WALK_FPS := 12.0
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
@@ -84,9 +84,12 @@ const FARM_RIPE_FRAME := 6
 const GATHER_AROUND := 15              # tiles around a new depot that its builders look for something to gather
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 house takes 6 s)
 const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "bridge", "steel_bridge"]
+# Only an engineer can build these. Engineers can build everything else too, but they do not gather.
+const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge"]
 const BUILD_NAMES := {"bridge": "Timber bridge", "steel_bridge": "Steel bridge", "solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
 	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
 	"house": "House", "farm": "Farm", "foundry": "Foundry"}
+const NEEDS_ENGINEER := "%s needs an engineer: train one at the town center or a house (E)"
 const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png", "steel_bridge": "res://assets/buildings/bridge_steel_icon.png",
 	"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
 	"station": "res://assets/buildings/energy_station_128.png", "data": "res://assets/buildings/data_center_128.png",
@@ -162,9 +165,9 @@ const BUILDINGS := {
 	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "iron": 60}, "needs_metal": true},
 	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"iron": 10, "copper": 15}, "needs_metal": true},
 	"charger": {"texture": "res://assets/buildings/charger_64.png", "anchor": Vector2(32, 53), "size": 1, "hp": 120, "load": 300.0, "cost": {"wood": 20, "iron": 20, "copper": 15}, "needs_metal": true},
-	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human"], "pop": 6},
+	"town": {"texture": "res://assets/buildings/town_center_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 600, "cost": {"wood": 300, "water": 100}, "dropoff": true, "trains": ["human", "engineer"], "pop": 6},
 	"depot": {"texture": "res://assets/buildings/depot_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 200, "cost": {"wood": 60}, "dropoff": true, "boost": true},
-	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human"], "pop": 4},
+	"house": {"texture": "res://assets/buildings/house_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 150, "cost": {"wood": 40}, "trains": ["human", "engineer"], "pop": 4},
 	"farm": {"texture": "res://assets/buildings/farm_128.png", "growth": "res://assets/buildings/farm_growth.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
 	# cost and seconds_per_tile are for each tile of river crossed, see bridges.gd
 	"bridge": {"texture": "res://assets/buildings/bridge_timber_icon.png", "pieces": "res://assets/buildings/bridge_timber.png", "anchor": Vector2(80, 80), "size": 2, "hp": 200, "cost": {"wood": 6}, "bridge": true, "seconds_per_tile": 0.6},
@@ -175,8 +178,10 @@ const CABLE_ANCHOR := Vector2(32, 40)
 
 # walks = has an 8-direction walk sheet; flies = ignores buildings
 const UNITS := {
-	"human": {"name": "Worker", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
+	"human": {"name": "Worker", "key": "H", "icon": "res://assets/units/human_64.png", "cost_res": {"food": 50}, "build_time": 8.0, "builder": true, "gatherer": true, "texture": "res://assets/units/human_walk.png", "anchor": Vector2(32, 53),
 		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png", "bucket": "res://assets/units/human_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
+	"engineer": {"name": "Engineer", "key": "E", "icon": "res://assets/units/engineer_64.png", "cost_res": {"food": 100}, "build_time": 12.0, "builder": true, "engineer": true, "texture": "res://assets/units/engineer_walk.png", "anchor": Vector2(32, 53),
+		"work": {"hammer": "res://assets/units/engineer_hammer.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
 	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
 	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
 	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
@@ -878,6 +883,9 @@ func can_place(kind: String, cell: Vector2i) -> bool:
 
 
 func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
+	if player == 0 and not free and not has_builder_for(kind):
+		show_notice(NEEDS_ENGINEER % BUILD_NAMES[kind])
+		return false
 	if is_bridge(kind):
 		if is_locked(player, kind):
 			show_notice("%s is locked: smelt some metal first (build a foundry)" % BUILD_NAMES[kind])
@@ -977,6 +985,8 @@ func add_site(site: Dictionary) -> void:
 			unit.path.clear()
 	if site.player == 0:
 		for unit in selected_workers():
+			if not can_build(unit, site.kind):
+				continue
 			if _is_building(unit):
 				unit.build_queue.append(site)   # finish the earlier ones first
 				unit.gather_tries = 0           # its route was just cleared, so start counting again
@@ -999,7 +1009,9 @@ func _next_build(unit: Unit) -> void:
 			_head_to_site(unit, site)
 	# nothing else to build: start filling the depot, or working the farm, that was just finished
 	if unit.gather_state == "" and unit.player == 0 and last != null and last.progress >= 1.0:
-		if last.kind == "depot":
+		if not unit.info.get("gatherer", false):
+			pass   # engineers only build
+		elif last.kind == "depot":
 			_gather_around(unit, last.sprite_position)
 		elif last.kind == "farm" and deposits.has(last.cell):
 			order_gather(unit, last.cell)   # waits beside it until the crop is ripe
@@ -2133,6 +2145,9 @@ func _choose_build(kind: String) -> void:
 	if is_locked(0, kind):
 		show_notice("%s is locked: smelt some metal first (build a foundry)" % BUILD_NAMES[kind])
 		return
+	if not has_builder_for(kind):
+		show_notice(NEEDS_ENGINEER % BUILD_NAMES[kind])
+		return
 	set_mode(kind)
 
 
@@ -2173,6 +2188,19 @@ func selected_workers() -> Array[Unit]:
 		if unit.info.get("builder", false):
 			list.append(unit)
 	return list
+
+
+func can_build(unit: Unit, kind: String) -> bool:
+	return unit.info.get("builder", false) and (unit.info.get("engineer", false) or not kind in ENGINEER_KINDS)
+
+
+func has_engineer_selected() -> bool:
+	return selected_workers().any(func(u: Unit) -> bool: return u.info.get("engineer", false))
+
+
+# Is somebody selected who can build this? (Things only an engineer can do need one in the selection.)
+func has_builder_for(kind: String) -> bool:
+	return not kind in ENGINEER_KINDS or has_engineer_selected()
 
 
 func has_worker_selected() -> bool:
@@ -2602,16 +2630,18 @@ func _rebuild_panel(key: String) -> void:
 			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind)) + (" per tile of river\nPoint at the river to place it" if is_bridge(kind) else "")]
 			if is_locked(0, kind):
 				hover += "\nLOCKED: smelt some metal first (build a foundry)"
+			if kind in ENGINEER_KINDS and not has_engineer_selected():
+				hover += "\nNeeds an engineer (train one at the town center or a house)"
 			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
 			panel_build_buttons[kind] = _panel_button(label, load(BUILD_ICONS[kind]), hover, _choose_build.bind(kind))
 	elif key.begins_with("b") and selected_building != null and building_hp.has(selected_building):
 		var kind: String = building_hp[selected_building].kind
 		for unit_kind in BUILDINGS[kind].get("trains", []):
 			var info: Dictionary = UNITS[unit_kind]
-			var hover := "Train a %s  [H]\nCosts %s, takes %d s" % [String(info.name).to_lower(), cost_text(info.cost_res), roundi(info.build_time)]
-			panel_train_buttons[unit_kind] = _panel_button("H", load(info.icon), hover, queue_town_unit.bind(unit_kind))
+			var hover := "Train %s  [%s]\nCosts %s, takes %d s" % ["an engineer, who can build power and machines but does not gather" if info.get("engineer", false) else "a worker", info.key, cost_text(info.cost_res), roundi(info.build_time)]
+			panel_train_buttons[unit_kind] = _panel_button(info.key, load(info.icon), hover, queue_town_unit.bind(unit_kind))
 		if BUILDINGS[kind].has("trains"):
-			panel_cancel = _panel_button("Cancel", null, "Cancel the last worker in the queue\nand get the resources back", cancel_town_unit)
+			panel_cancel = _panel_button("Cancel", null, "Cancel the last one in the queue\nand get the resources back", cancel_town_unit)
 
 
 func update_command_panel(delta: float) -> void:
@@ -2632,13 +2662,19 @@ func update_command_panel(delta: float) -> void:
 	if selected_building != null and building_hp.has(selected_building):
 		key = "b%d" % selected_building.get_instance_id()
 	elif not workers.is_empty():
-		key = "w1" if metal_unlocked[0] else "w0"
+		key = ("w1" if metal_unlocked[0] else "w0") + ("e" if has_engineer_selected() else "")
 	if key != panel_key:
 		panel_key = key
 		_rebuild_panel(key)
 	command_panel.visible = key != ""
 	if key.begins_with("w"):
-		panel_title.text = "Workers (%d)" % workers.size()
+		var engineers := workers.filter(func(u: Unit) -> bool: return u.info.get("engineer", false)).size()
+		var names: PackedStringArray = []
+		if workers.size() > engineers:
+			names.append("Workers (%d)" % (workers.size() - engineers))
+		if engineers > 0:
+			names.append("Engineers (%d)" % engineers)
+		panel_title.text = ", ".join(names)
 		var carrying := {}
 		var gathering := 0
 		for u in workers:
@@ -2647,6 +2683,8 @@ func update_command_panel(delta: float) -> void:
 			if u.gather_state != "":
 				gathering += 1
 		var text := "Pick a building (or press 1-9), then click the map. Right-click a tree or water to gather."
+		if engineers == workers.size():
+			text = "Pick a building (or press 1-9), then click the map. Engineers can build everything, but do not gather."
 		if gathering > 0:
 			text += "\nGathering: %d" % gathering
 		for k in carrying:
@@ -2656,7 +2694,7 @@ func update_command_panel(delta: float) -> void:
 			panel_detail.text = panel_hover
 		for kind in panel_build_buttons:
 			var button: Button = panel_build_buttons[kind]
-			button.disabled = is_locked(0, kind) or not can_afford(0, cost_of(kind))
+			button.disabled = is_locked(0, kind) or not has_builder_for(kind) or not can_afford(0, cost_of(kind))
 			button.modulate = Color(1.0, 0.9, 0.4) if mode == kind else Color.WHITE
 	elif key != "":
 		var data: Dictionary = building_hp[selected_building]
@@ -3043,7 +3081,7 @@ func _update_help() -> void:
 		return   # demos show their own text there
 	var names := {"bridge": "Timber bridge (point at a river)", "steel_bridge": "Steel bridge (point at a river)", "select": "Select", "solar": "Solar panel", "cable": "Cable",
 		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). Right-click a tree, water, ore, silicon or farm to gather it.\nClick a house or town center to train workers (H).   Left-click or drag a box to select (Shift adds).   Right-click: move / shoot\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
+	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). \nRight-click: move, shoot, or gather (tree, water, ore, silicon, farm)\nLeft-click or drag a box: select (Shift adds)   House or town center: train workers (H), engineers (E)\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3064,6 +3102,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H:
 				if selected_building != null:
 					queue_town_unit("human")
+			KEY_E:
+				if selected_building != null:
+					queue_town_unit("engineer")
 			KEY_X: set_mode("remove")
 			KEY_ESCAPE:
 				if shop_menu.visible:
@@ -3179,6 +3220,11 @@ func _right_click(point: Vector2) -> void:
 		return
 	var site = site_at(point)
 	var builders := selected_workers()
+	if site != null and not builders.is_empty():
+		builders = builders.filter(func(u: Unit) -> bool: return can_build(u, site.kind))
+		if builders.is_empty():
+			show_notice(NEEDS_ENGINEER % BUILD_NAMES[site.kind])
+			return
 	if site != null and not builders.is_empty():
 		var building := false
 		for unit in builders:
@@ -3313,7 +3359,7 @@ func _process(delta: float) -> void:
 	update_town_production(delta)
 	update_command_panel(delta)
 	update_hud(delta)
-	if (BUILDINGS.has(mode) or mode == "cable" or mode == "emp") and not has_worker_selected():
+	if (BUILDINGS.has(mode) or mode == "cable" or mode == "emp") and not (has_worker_selected() and has_builder_for(mode)):
 		set_mode("select")   # no worker, no building
 
 	clock += delta

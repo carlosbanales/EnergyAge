@@ -1,8 +1,8 @@
 # Models and renders the foundry (2x2 tiles).
-#   blender -b --factory-startup --python art_source/foundry.py
+#   blender -b --factory-startup --python art_source/scripts/foundry.py
 # Output:
 #   game/assets/buildings/foundry_128.png   ground point (64, 83)
-#   art_source/foundry.blend
+#   art_source/models/foundry.blend
 #   art_source/previews/foundry_preview.png
 import os
 
@@ -60,7 +60,7 @@ cam.data.shift_y += 0.06
 sc.render.resolution_x = sc.render.resolution_y = 768
 sc.render.filepath = os.path.join(HERE, "previews", "foundry_preview.png")
 bpy.ops.render.render(write_still=True, scene=sc.name)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "foundry.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "foundry.blend"))
 # game sprite: the top smoke puff would be cut off by the 128px frame, so leave it out
 bpy.data.objects["Smoke_2"].hide_render = True
 cam.data.shift_y -= 0.06

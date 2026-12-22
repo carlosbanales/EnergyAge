@@ -3,7 +3,7 @@
 #
 # Once a second it asks itself, in this order:
 #   1. Am I being attacked?   -> robots at home fight back
-#   2. Need more workers?     -> train one
+#   2. Need more workers, or an engineer for what comes next? -> train one
 #   3. What do I build next?  -> the first thing in PLAN it does not have yet
 #   4. What am I short of?    -> idle workers go and gather that
 #   5. Is my squad big enough? -> send it to attack someone
@@ -13,6 +13,7 @@ extends RefCounted
 # --- difficulty: change these to make the enemies easier or harder ---
 const THINK_TIME := 1.0        # seconds between decisions
 const WORKERS_WANTED := 12
+const ENGINEERS_WANTED := 2    # they build the machine shop and solar panels
 const FIRST_ATTACK := 420.0    # nobody attacks before this many seconds (7 minutes)
 const ATTACK_GAP := 100.0      # at least this long between two attacks by the same enemy
 const FIRST_SQUAD := 2         # drones in the first attack; each later one brings one more
@@ -62,8 +63,8 @@ func tick(delta: float) -> void:
 			elif unit.info.damage > 0:
 				army.append(unit)
 	_defend(army)
-	_train_worker(workers)
 	var goal := _next_goal()
+	_train(workers, goal)
 	if goal != "":
 		_build(goal, workers)
 	else:
@@ -144,12 +145,25 @@ func _make_drone(army: Array) -> void:
 
 # --- building ---
 
-func _train_worker(workers: Array) -> void:
+func _engineers(workers: Array) -> int:
+	return workers.filter(func(u) -> bool: return u.info.get("engineer", false)).size()
+
+
+# What to train next: engineers as soon as something needs them, workers otherwise ("" = nobody).
+func _wanted_unit(workers: Array, goal: String) -> String:
+	var engineers := _engineers(workers)
+	if engineers < ENGINEERS_WANTED and (goal in main.ENGINEER_KINDS or main.metal_unlocked[player]):
+		return "engineer"
+	return "human" if workers.size() - engineers < WORKERS_WANTED else ""
+
+
+func _train(workers: Array, goal: String) -> void:
 	var queue: Array = main.town_queue.get(town, [])
-	if not queue.is_empty() or workers.size() >= WORKERS_WANTED or main.pop_used(player) >= main.pop_cap(player):
+	var kind := _wanted_unit(workers, goal)
+	if kind == "" or not queue.is_empty() or main.pop_used(player) >= main.pop_cap(player):
 		return
-	if main.pay(player, main.UNITS.human.cost_res):
-		queue.append({"kind": "human", "progress": 0.0})
+	if main.pay(player, main.UNITS[kind].cost_res):
+		queue.append({"kind": kind, "progress": 0.0})
 		main.town_queue[town] = queue
 
 
@@ -188,7 +202,9 @@ func _next_goal() -> String:
 
 
 func _build(kind: String, workers: Array) -> void:
-	if workers.is_empty() or _my_sites().size() >= 2 or main.is_locked(player, kind) or not main.can_afford(player, main.cost_of(kind)):
+	if not workers.any(func(u) -> bool: return main.can_build(u, kind)):
+		return
+	if _my_sites().size() >= 2 or main.is_locked(player, kind) or not main.can_afford(player, main.cost_of(kind)):
 		return
 	var spot := _find_spot(kind)
 	if spot != main.NO_CELL and main.place(kind, spot, player):
@@ -242,7 +258,7 @@ func _staff_sites(workers: Array) -> void:
 			if main._is_building(unit):
 				if is_same(unit.build_site, site):
 					on_it += 1
-			else:
+			elif main.can_build(unit, site.kind):
 				free.append(unit)
 		var where: Vector2 = site.sprite.position
 		free.sort_custom(func(a, b) -> bool: return a.node.position.distance_to(where) < b.node.position.distance_to(where))
@@ -254,7 +270,10 @@ func _staff_sites(workers: Array) -> void:
 
 # How much of each raw resource it is short of right now.
 func _shopping_list(goal: String, workers: Array) -> Dictionary:
-	var want := {"wood": 40, "food": 50 if workers.size() < WORKERS_WANTED else 0, "water": 20}
+	var want := {"wood": 40, "food": 0, "water": 20}
+	var recruit := _wanted_unit(workers, goal)
+	if recruit != "":
+		want.food = main.UNITS[recruit].cost_res.food
 	var cost: Dictionary = main.cost_of(goal) if goal != "" else main.UNITS[_drone_kind()].cost_res
 	for key in cost:
 		want[key] = want.get(key, 0) + cost[key] * (1 if goal != "" else 2)   # save up for two drones at a time
@@ -275,7 +294,7 @@ func _gather(workers: Array, short: Dictionary) -> void:
 	var busy := {}   # resource -> workers on it
 	var free: Array = []
 	for unit in workers:
-		if main._is_building(unit):
+		if main._is_building(unit) or not unit.info.get("gatherer", false):
 			continue
 		if unit.gather_state == "":
 			free.append(unit)

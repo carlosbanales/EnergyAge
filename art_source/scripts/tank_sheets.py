@@ -1,5 +1,5 @@
 # Renders the tank hull (8 directions) and turret (16 angles) sprite sheets from tank.blend.
-# Run: TANK_LIB=art_source/tank_lib.py TANK_OUT=<folder> blender -b art_source/tank.blend --python art_source/tank_sheets.py
+# Run: TANK_LIB=art_source/scripts/tank_lib.py TANK_OUT=<folder> blender -b art_source/models/tank.blend --python art_source/scripts/tank_sheets.py
 # Copy tank_hull_sheet.png and tank_turret_sheet.png into game/assets/units/.
 # muzzle.json = where the cannon tip is in each turret frame (pasted into UNITS["tank"].muzzles in main.gd).
 import sys, os, json

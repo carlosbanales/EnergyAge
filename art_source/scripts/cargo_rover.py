@@ -1,18 +1,18 @@
 # Electric cargo rover: six wheels, glass cab, battery packs and a solar panel on the back.
-#   blender -b --factory-startup --python art_source/cargo_rover.py
+#   blender -b --factory-startup --python art_source/scripts/cargo_rover.py
 # Output:
 #   game/assets/units/cargo_rover_64.png         (64x64 icon, ground point (32, 53))
 #   game/assets/units/cargo_rover_walk.png       (9 columns: parked, then 8 driving frames; rows S SE E NE N NW W SW)
 #   art_source/previews/cargo_rover_preview.png  (top: large view; bottom: 8 directions at game size, 3x)
-#   art_source/cargo_rover.blend                 (the model, to look at / edit)
+#   art_source/models/cargo_rover.blend                 (the model, to look at / edit)
 import bpy, math, os
 import numpy as np
 from mathutils import Matrix
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 
 # borrow the camera, lights, box() and sprite renderer from the ore script, without rendering the ores
-src = open(os.path.join(HERE, "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
+src = open(os.path.join(HERE, "scripts", "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
 exec(compile(src, "ore_deposit.py", "exec"))
 
 sc.name = "Rover_Sprite"
@@ -119,5 +119,5 @@ root.scale = (1, 1, 1)
 root.rotation_euler.z = 0
 for m in MAT.values():  # show the colours in Blender's solid viewport too
     m.diffuse_color = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "cargo_rover.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "cargo_rover.blend"))
 print("rover done")

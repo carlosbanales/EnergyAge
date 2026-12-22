@@ -1,15 +1,15 @@
 # Renders walk-cycle sprite sheets from the .blend files in this folder.
-# Run inside Blender with UNIT set to "cyborg", "robot_dog" or "human":
-#   UNIT="cyborg"; exec(open(r"...\art_source\walk_cycle.py").read())
+# Run inside Blender with UNIT set to "cyborg", "robot_dog", "human" or "engineer":
+#   UNIT="cyborg"; exec(open(r"...\art_source\scripts\walk_cycle.py").read())
 # or headless on Linux (the project folder is found from this script's location):
-#   UNIT=human blender -b --factory-startup --python art_source/walk_cycle.py
+#   UNIT=human blender -b --factory-startup --python art_source/scripts/walk_cycle.py
 # Sheet layout: 9 columns (standing, then 8 walk frames), 8 rows of directions:
 #   S, SE, E, NE, N, NW, W, SW (as seen on screen).
 import bpy, math, os, zlib, struct, numpy as np
 from mathutils import Matrix, Vector
 
 try:
-    PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 except NameError:  # run through exec() inside Blender's text editor
     PROJECT = r"C:\Users\Administrator\Documents\EnergyAge"
 if "UNIT" not in globals():
@@ -18,9 +18,10 @@ BLEND, SCENE, ROOT = {
     "cyborg": ("cyborg.blend", "Cyborg_Sprite", "Cyborg_Root"),
     "robot_dog": ("robot_dog_v2.blend", "Dog_Sprite", "Dog_Root"),
     "human": ("human.blend", "Human_Sprite", "Human_Root"),
+    "engineer": ("engineer.blend", "Engineer_Sprite", "Engineer_Root"),
 }[UNIT]
 
-with bpy.data.libraries.load(os.path.join(PROJECT, "art_source", BLEND), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(PROJECT, "art_source", "models", BLEND), link=False) as (src, dst):
     dst.scenes = [SCENE]
 sc = dst.scenes[0]
 bpy.context.window.scene = sc
@@ -28,6 +29,10 @@ objs = {o.name.split(".")[0]: o for o in sc.collection.objects}
 root = objs[ROOT]
 bpy.context.view_layer.update()
 base = {n: o.matrix_basis.copy() for n, o in objs.items() if o.parent == root}
+followers = {}   # body part -> clothes and gear that move with it (see engineer.py)
+for n in base:
+    if "follow" in objs[n]:
+        followers.setdefault(objs[n]["follow"], []).append(n)
 
 
 def turn(pivot, angle):
@@ -37,8 +42,9 @@ def turn(pivot, angle):
 
 
 def apply(name, m):
-    if name in base:
-        objs[name].matrix_basis = m @ base[name]
+    for n in [name] + followers.get(name, []):
+        if n in base:
+            objs[n].matrix_basis = m @ base[n]
 
 
 def pose_cyborg(p):
@@ -104,8 +110,8 @@ def lowest(names):
     return min((objs[n].matrix_world @ Vector(c)).z for n in names for c in objs[n].bound_box)
 
 
-pose = {"cyborg": pose_cyborg, "human": pose_human}.get(UNIT, pose_dog)
-feet = ["Boot_R", "Boot_L"] if UNIT in ("cyborg", "human") else [f"Dog_Paw{t}{s}" for t in "FB" for s in (-1, 1)]
+pose = {"cyborg": pose_cyborg, "human": pose_human, "engineer": pose_human}.get(UNIT, pose_dog)
+feet = ["Boot_R", "Boot_L"] if UNIT in ("cyborg", "human", "engineer") else [f"Dog_Paw{t}{s}" for t in "FB" for s in (-1, 1)]
 root.location.z = 0
 ground = lowest(feet)
 
@@ -126,7 +132,7 @@ def render_sprite():
     rgb = d[..., :3] / np.maximum(al[..., None], 1e-6)
     solid = al > 0.45
     rgb = (rgb - 0.5) * 1.12 + 0.52
-    if UNIT not in ("cyborg", "human"):
+    if UNIT not in ("cyborg", "human", "engineer"):
         lum = rgb.mean(axis=-1, keepdims=True)
         rgb = lum + (rgb - lum) * 1.15
     rgb = np.round(np.clip(rgb, 0, 1) * 15) / 15
@@ -166,6 +172,8 @@ def save(a, path):  # a is top-down
 
 
 save(sheet, os.path.join(PROJECT, "game", "assets", "units", UNIT + "_walk.png"))
+if UNIT == "engineer":   # standing, for the menus
+    save(sheet[64:128, :64], os.path.join(PROJECT, "game", "assets", "units", UNIT + "_64.png"))
 
 
 # animated preview (APNG): all 8 directions side by side, 4x size

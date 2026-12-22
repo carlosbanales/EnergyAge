@@ -2,7 +2,7 @@
 # Your own things keep the blue they were drawn in; everyone else's blue becomes their colour.
 extends RefCounted
 
-const TeamShader := preload("res://team_color.gdshader")
+const TeamShader := preload("res://scripts/team_color.gdshader")
 
 static var materials := {}   # player -> ShaderMaterial
 

@@ -1,27 +1,27 @@
 # Builds and renders the town center (3x3 tiles), and the 2x2 buildings workers make: storage depot,
 # house and farm. The lumber and mining huts were removed from the game; their models are still in build_lumber
 # and build_mine, add them to BUILDERS to render them again.
-#   blender -b --factory-startup --python art_source/town_buildings.py
+#   blender -b --factory-startup --python art_source/scripts/town_buildings.py
 # Output:
 #   game/assets/buildings/town_center_192.png   ground point (96, 115)
 #   game/assets/buildings/depot_128.png         ground point (64, 83)
 #   game/assets/buildings/house_128.png, farm_128.png   (2x2, ground point (64, 83))
-#   art_source/town_buildings.blend             (both side by side, to look at / edit)
+#   art_source/models/town_buildings.blend             (both side by side, to look at / edit)
 #   art_source/previews/town_buildings_preview.png
 # Same camera and lights as the energy station (energy_station.blend); only the ortho scale grows
 # with the footprint, so the pixel scale matches. Models are turned 45 degrees to sit in the tile diamond.
 import bpy, math, os
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 PROJECT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(PROJECT, "game", "assets", "buildings")
 PREVIEW = os.path.join(HERE, "previews", "town_buildings_preview.png")
-BLEND = os.path.join(HERE, "town_buildings.blend")
+BLEND = os.path.join(HERE, "models", "town_buildings.blend")
 RENDER_PER_TILE = 512
 PX_PER_TILE = 64
 
-with bpy.data.libraries.load(os.path.join(HERE, "energy_station.blend"), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(HERE, "models", "energy_station.blend"), link=False) as (src, dst):
     dst.scenes = ["Station_Sprite"]
 sc = dst.scenes[0]
 for other in [s for s in bpy.data.scenes if s != sc]:

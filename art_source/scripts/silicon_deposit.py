@@ -1,15 +1,15 @@
 # Old silicon (quartz/sand) deposit looks. The game sprite now comes from resource_options.py (silicon A, purple quartz).
-#   blender -b --factory-startup --python art_source/silicon_deposit.py
+#   blender -b --factory-startup --python art_source/scripts/silicon_deposit.py
 # Output:
 #   art_source/previews/silicon_preview.png  (top: A, B, C enlarged; bottom: game size, next to the three ores)
-#   art_source/silicon.blend                 (all three side by side, to look at / edit)
+#   art_source/models/silicon.blend                 (all three side by side, to look at / edit)
 import bpy, math, os, random
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 
 # borrow the camera, lights, box() and sprite renderer from the ore script, without rendering the ores
-src = open(os.path.join(HERE, "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
+src = open(os.path.join(HERE, "scripts", "ore_deposit.py")).read().split("os.makedirs(OUT_DIR")[0]
 exec(compile(src, "ore_deposit.py", "exec"))
 
 sc.name = "Silicon_Sprite"
@@ -114,5 +114,5 @@ for v in (1, 2, 3):
     build(v, ox=(v - 1) * 3.0)
 for m in MAT.values():  # show the colours in Blender's solid viewport too
     m.diffuse_color = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "silicon.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models", "silicon.blend"))
 print("silicon preview done")

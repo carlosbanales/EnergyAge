@@ -1,24 +1,24 @@
 # Builds and renders the ore deposits (rock outcrops with metal veins) for the map.
-#   blender -b --factory-startup --python art_source/ore_deposit.py
+#   blender -b --factory-startup --python art_source/scripts/ore_deposit.py
 # Output:
 #   (the game sprites ore_1..3 now come from resource_options.py; these old looks are only in the preview)
-#   art_source/ore.blend                                  (all four side by side, to look at / edit)
+#   art_source/models/ore.blend                                  (all four side by side, to look at / edit)
 #   art_source/previews/ore_preview.png                    (all variants, enlarged)
 # Same camera and lights as the units (copied from cyborg.blend), so the scale matches.
 # Variants: 1 iron (rust orange veins), 2 copper (green-teal), 3 silver crystals. All are the same "ore" resource.
 import bpy, math, os, random
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 PROJECT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(PROJECT, "game", "assets", "resources")
 PREVIEW = os.path.join(HERE, "previews", "ore_preview.png")
-BLEND = os.path.join(HERE, "ore.blend")
+BLEND = os.path.join(HERE, "models", "ore.blend")
 VARIANTS = 3
 SIZE = 64
 RENDER = 512
 
-with bpy.data.libraries.load(os.path.join(HERE, "cyborg.blend"), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(HERE, "models", "cyborg.blend"), link=False) as (src, dst):
     dst.scenes = ["Cyborg_Sprite"]
 sc = dst.scenes[0]
 for other in [s for s in bpy.data.scenes if s != sc]:

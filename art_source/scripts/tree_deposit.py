@@ -1,8 +1,8 @@
 # Builds and renders the trees for the map.
-#   blender -b --factory-startup --python art_source/tree_deposit.py
+#   blender -b --factory-startup --python art_source/scripts/tree_deposit.py
 # Output:
 #   game/assets/resources/tree_1_64.png .. tree_3_64.png   (64x64, ground point (32, 53), 1 tile)
-#   art_source/trees.blend                                  (all four side by side, to look at / edit)
+#   art_source/models/trees.blend                                  (all four side by side, to look at / edit)
 #   art_source/previews/tree_preview.png                    (all variants, enlarged)
 # Same camera and lights as the units (copied from cyborg.blend), so the scale matches.
 # Variants: 1 oak, 2 pine, 3 tall poplar (green, for the meadow);
@@ -10,16 +10,16 @@
 import bpy, math, os, random
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # art_source/
 PROJECT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(PROJECT, "game", "assets", "resources")
 PREVIEW = os.path.join(HERE, "previews", "tree_preview.png")
-BLEND = os.path.join(HERE, "trees.blend")
+BLEND = os.path.join(HERE, "models", "trees.blend")
 VARIANTS = 3   # 4-6 (autumn colours, bare tree) are built in `build` but switched off for now
 SIZE = 64
 RENDER = 512
 
-with bpy.data.libraries.load(os.path.join(HERE, "cyborg.blend"), link=False) as (src, dst):
+with bpy.data.libraries.load(os.path.join(HERE, "models", "cyborg.blend"), link=False) as (src, dst):
     dst.scenes = ["Cyborg_Sprite"]
 sc = dst.scenes[0]
 for other in [s for s in bpy.data.scenes if s != sc]:
