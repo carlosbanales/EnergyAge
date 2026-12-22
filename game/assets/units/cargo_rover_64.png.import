@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tjl43ntul4rq"
-path="res://.godot/imported/lumber_hut_128.png-ab00615eefc7a77ba4af74a926e8fd40.ctex"
+uid="uid://dycoetq7pk7sk"
+path="res://.godot/imported/cargo_rover_64.png-a7e03e7673f98c110a75b4e85e67e3ee.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/lumber_hut_128.png"
-dest_files=["res://.godot/imported/lumber_hut_128.png-ab00615eefc7a77ba4af74a926e8fd40.ctex"]
+source_file="res://assets/units/cargo_rover_64.png"
+dest_files=["res://.godot/imported/cargo_rover_64.png-a7e03e7673f98c110a75b4e85e67e3ee.ctex"]
 
 [params]
 

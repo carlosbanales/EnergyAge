@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cotxf3s4ok8yj"
-path="res://.godot/imported/mining_hut_128.png-cfdbfe79b6bdf8a4e49bc4abeca2bfab.ctex"
+uid="uid://drrj808iy8rlh"
+path="res://.godot/imported/cargo_rover_walk.png-90722650c13a0ba5f1cce6aa31bc40d9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/mining_hut_128.png"
-dest_files=["res://.godot/imported/mining_hut_128.png-cfdbfe79b6bdf8a4e49bc4abeca2bfab.ctex"]
+source_file="res://assets/units/cargo_rover_walk.png"
+dest_files=["res://.godot/imported/cargo_rover_walk.png-90722650c13a0ba5f1cce6aa31bc40d9.ctex"]
 
 [params]
 
