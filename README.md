@@ -22,9 +22,9 @@ No Godot needed. These are 64-bit (x86_64) builds.
 
 ## Title screen
 The game opens on a menu (`title_screen.gd`): single player (pick 1-8 players), multiplayer (not built yet),
-demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
-- Demos (`demos.gd`): robot battle, signal loss (why long cables need a repeater) and lumber rush.
-- Settings (`settings.gd`): fullscreen, VSync, on-screen controls text, map scroll speed. Saved between runs.
+demos, settings and quit. With a saved game there is also Continue. Use the mouse, or arrow keys and Enter; Esc goes back.
+- Demos (`demos.gd`): smart defense (wire up an automatic turret), adding machine (a 4-bit adder made of 20 gates), robot battle, signal loss (why long cables need a repeater) and the terminal (hack enemy robots from a data center).
+- Settings (`settings.gd`): fullscreen, VSync, map scroll speed. Also in the Esc menu. Saved between runs.
 
 ## Controls
 | Input | Action |
@@ -39,16 +39,24 @@ demos, settings and quit. Use the mouse, or arrow keys and Enter; Esc goes back.
 | Click the university, then E | Train a worker inside to be an engineer (100 food, 25 s). Cancel gives the food back and lets the worker out |
 | Click a town center or house, then H | Train a worker (50 food, 8 s). Press it again to queue more, as long as you have food and housing |
 | X | Remove a building (refunds half its cost) |
-| Esc or right-click | Back to select. Esc again with nothing selected pauses, with a way back to the main menu |
+| Esc or right-click | Stop placing something |
+| Esc, or the Menu button | Pause menu: settings, controls, save and go to the main menu |
 | WASD, arrows, middle drag | Scroll |
-| Mouse wheel | Zoom |
+| Mouse wheel | Zoom, from 0.58x (three times the area) to 4x (`ZOOMS` in `main.gd`) |
+
+## Screen and saving
+The bar at the top (`hud.gd`) shows resources, people and your power; point at anything in it for an explanation.
+The Esc menu is `pause_menu.gd` (its Controls page is the `CONTROLS` list there), and `ui_style.gd` holds the shared look.
+
+"Save and go to main menu" writes one save (`save_game.gd`, in Godot's user folder as `save.dat`), replacing the one before it.
+Demos cannot be saved. Shots in the air when you save are lost, everything else carries on.
 
 ## Sprite ground points (pixels from top left)
-human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover (32, 53); human_chop, human_hammer, human_bucket and the same three engineer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
+human, cyborg, dog, drone, EMP bomb, silicon deposit, charging station, cargo rover, sensor, switch, lamp, all gates, laser turret (and their sheets, 64 px frames) (32, 53); human_chop, human_hammer, human_bucket and the same three engineer sheets (96 px frames, 8 frames x 8 directions) (48, 69); solar panel, cables (32, 40);
 energy station, data center, machine shop, trees (32, 53); cargo_rover_walk sheet (64 px frames, 9 columns x 8 directions) (32, 53); town center and university (96, 115); storage depot and foundry (64, 83); tank hull (48, 59), tank turret (80, 91); EMP waves: center (128, 64).
 
 ## Next ideas
-Energy income from powered panels, training units, combat, EMP blast.
+See "Planned ideas" in `CLAUDE.md`.
 
 ## Power
 Solar panels make 300 W. Everything that touches (cables, buildings) is one network.
@@ -63,17 +71,57 @@ Repeater art: `art_source/models/repeater.blend`.
 Charging station (20 wood, 20 iron, 15 copper; draws 300 W): while powered it repairs your robots within about 2 tiles,
 10 health per second, slower in a brownout. Workers are human and are not affected. Art: `art_source/scripts/charging_station.py`.
 
+## Signals (only in the demos so far)
+Signal wires (yellow) carry on or off, and are separate from power cables. `logic.gd` runs them in fixed steps, ten a second.
+
+| Part | What it does |
+|---|---|
+| Sensor | On while an enemy is within about 6 tiles. Needs power (100 W) |
+| Switch | Click it to flip it |
+| AND gate | On when all its inputs are (at least 2). The signal leaves where the arrow points; R turns it before placing |
+| OR gate | On when at least one input is |
+| XOR gate | On when one input is, but not both |
+| NOT gate | Flips the signal that comes in at the back |
+| Lamp | Lights up while it gets a signal |
+| Wire crossing | Two wires pass without touching. Can be put on a wire that is already there |
+| Laser turret | Shoots while it gets a signal AND has power (500 W). 30 damage per second at full voltage, less when the voltage drops |
+
+Whole circuits can be written as text in `game/data/circuits.json` (`load_circuit` in `logic.gd`).
+
+Art: `art_source/scripts/logic_parts.py`, the other designs are in `turret_sensor_options.py`.
+
+## EMP
+Placed by an engineer, goes off after 1.5 seconds. It hits everything in range, yours too: robots freeze and power (cables, panels, batteries,
+machines) goes out. Workers and engineers are not affected. Robots wake up before the power returns. U switches the level (`EMP_LEVELS`):
+
+| Level | Robots frozen | Power out | Reach | Cost |
+|---|---|---|---|---|
+| 1 | 10 s | 15 s | about 2 tiles | 20 iron, 20 copper |
+| 2 | 20 s | 30 s | about 4 tiles | 60 iron, 60 copper |
+
+## Data center
+Click it and pick "Command prompt" to open a mock terminal (`terminal.gd`). It needs power, and the game waits while it is open.
+Commands: `help`, `ls`, `cd`, `pwd`, `cat`, `wireshark`, `ddos`, `tools`, `clear`, `exit`; Tab finishes the word you are typing, the up arrow brings back earlier commands. The files are in `game/data/data_center_files.json`.
+
+Hacking robots: `wireshark` lists the types of the enemy robots within 30 tiles of the data center. Choose one with the up and down arrows
+and press Enter to make it yours for good (Esc cancels). It attacks its old friends nearby right away. You do not see which one on the map it is.
+That takes as many Wh as building the robot does (500 for a rover), out of the batteries on the data center's network.
+`ddos` makes every enemy robot within 30 tiles go in circles for 5 seconds, unable to shoot.
+Workers and engineers are people and cyborgs are half human, so neither tool works on them.
+
+Each tool recharges after use, while the terminal itself always opens: wireshark 40 s (after taking a robot, looking is free), ddos 60 s (`TOOL_RECHARGE`).
+All your data centers share these timers, and they stand still while the terminal is open.
+
 ## Machine shop
 Left-click a machine shop to open its menu. Each robot costs watt-hours out of the batteries on the
 shop's network and takes time to build (slower in a brownout, stopped with no power):
 cyborg 600 Wh / 12 s, robot dog 500 Wh / 10 s, tank 2.4 kWh / 30 s, drones 400 / 700 / 1000 Wh.
 New robots appear beside the shop. Queue up to 5; "Cancel last" refunds the energy.
 
-## Human worker (art only so far)
+## Human worker art
 `art_source/models/human.blend` is built by `art_source/scripts/human_build.py`; the walk sheet
 `game/assets/units/human_walk.png` (same 9x8 layout as the cyborg) comes from
 `UNIT=human blender -b --factory-startup --python art_source/scripts/walk_cycle.py`.
-Not wired into the game yet.
 
 ## Cargo rover
 A battery on wheels, built at the machine shop (40 iron, 40 copper). Park it on or beside a cable or building

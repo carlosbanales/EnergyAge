@@ -81,6 +81,11 @@ func start(kind: String, cell: Vector2i, player: int) -> bool:
 		if player == 0:
 			main.show_notice("Not enough resources: this %s needs %s" % [String(main.BUILD_NAMES[kind]).to_lower(), main.cost_text(price)])
 		return false
+	add_site(kind, p, player, price)
+	return true
+
+
+func add_site(kind: String, p: Dictionary, player: int, price: Dictionary) -> void:
 	var node := make_node(kind, p, player)
 	main.cable_layer.add_child(node)
 	var bar = main.ConstructionBar.new()
@@ -92,7 +97,6 @@ func start(kind: String, cell: Vector2i, player: int) -> bool:
 	show_progress(site, 0.0)
 	node.add_child(bar)
 	main.add_site(site)
-	return true
 
 
 # The bridge fills in piece by piece while it is being built.

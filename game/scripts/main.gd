@@ -11,7 +11,14 @@ const PauseMenu := preload("res://scripts/pause_menu.gd")
 const Bridges := preload("res://scripts/bridges.gd")
 const EnemyAI := preload("res://scripts/enemy_ai.gd")
 const TeamColor := preload("res://scripts/team_color.gd")
+const Terminal := preload("res://scripts/terminal.gd")
+const Logic := preload("res://scripts/logic.gd")
+const Hud := preload("res://scripts/hud.gd")
+const Style := preload("res://scripts/ui_style.gd")
+const SaveGame := preload("res://scripts/save_game.gd")
+const STUNNED_COLOR := Color(0.5, 0.55, 0.75)
 const PAN_SPEED := 500.0
+const ZOOMS := [0.58, 0.75, 1.0, 2.0, 3.0, 4.0]   # mouse wheel steps. 0.58 shows 3 times the area of 1.0. Whole numbers keep the pixel art sharpest
 const WALK_FPS := 12.0
 const THREAT_RANGE := 320.0  # pixels: an enemy robot this close to your buildings or workers is a threat
 const HELP_RANGE := 900.0    # idle robots this close to a threat go and fight it
@@ -19,7 +26,17 @@ const CHASE_RANGE := 1100.0  # how far from its spot a robot follows before turn
 const CLICK_SLACK := 32.0   # you can miss a unit by this many screen pixels and still click it
 const DRONE_HEIGHT := 3.0   # size of the hover bob, in pixels
 const FUSE_TIME := 1.5      # seconds before a placed EMP goes off
+const SCAN_TILES := 30      # how far a data center's wireshark hears robots
+const TOOL_RECHARGE := {"wireshark": 40.0, "ddos": 60.0}   # seconds before a hacking tool works again
+const DDOS_TIME := 5.0      # seconds the robots go in circles
+const DDOS_TURNS := 3       # whole circles, so they end up where they started
+const DDOS_RADIUS := 16.0
 const RING_TIME := 0.11     # seconds per EMP ring
+# The two EMP levels (U switches). range is in pixels and matches the biggest ring; stun and outage are seconds.
+const EMP_LEVELS := {
+	1: {"rings": 3, "range": 76.0, "stun": 10.0, "outage": 15.0, "cost": {"iron": 20, "copper": 20}},
+	2: {"rings": 5, "range": 124.0, "stun": 20.0, "outage": 30.0, "cost": {"iron": 60, "copper": 60}},
+}
 const UNIT_GAP := 30.0      # ground units keep at least this far apart (iso-corrected pixels)
 const MINIMAP_SIZE := Vector2(240, 120)
 const PROJECTILE_SPEED := 320.0
@@ -76,8 +93,8 @@ const CARRY_MAX := 10.0                      # what one worker carries before wa
 const GATHER_RATE := {"wood": 1.5, "water": 2.5, "food": 1.2, "iron_ore": 1.0, "copper_ore": 1.0, "silver_ore": 1.0, "silicon": 1.0}   # units per second
 const DEPOT_BOOST := 1.5                     # a storage depot speeds up gathering nearby
 const DEPOT_RANGE := 450.0                   # ... within this many pixels (about 10 tiles)
-const EXTRA_COSTS := {"cable": {"copper": 1}, "emp": {"iron": 20, "copper": 20}}   # things that are not in BUILDINGS
-const LOCKED_KINDS := ["cable", "emp"]       # besides BUILDINGS entries with "needs_metal"
+const EXTRA_COSTS := {"cable": {"copper": 1}, "wire": {"copper": 1}, "cross": {"copper": 2}}   # things that are not in BUILDINGS (EMP costs are in EMP_LEVELS)
+const LOCKED_KINDS := ["cable", "wire", "cross", "emp"]       # besides BUILDINGS entries with "needs_metal"
 # What workers can build. The first four are always open; the rest unlock once a foundry has made some metal.
 # Hotkeys are 1-9, then 0.
 const WORK_FPS := 9.0                 # swings per second x 8 frames
@@ -89,10 +106,12 @@ const GATHER_AROUND := 15              # tiles around a new depot that its build
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 house takes 6 s)
 const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "university", "town", "bridge", "steel_bridge"]
 # Only an engineer can build these. Engineers can also do everything a worker can.
-const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge"]
+const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge", "wire", "sensor", "switch", "and", "turret", "cross", "or", "xor", "not", "lamp"]
 const BUILD_NAMES := {"bridge": "Timber bridge", "steel_bridge": "Steel bridge", "solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
 	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
-	"house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University"}
+	"house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University",
+	"wire": "Signal wire", "sensor": "Sensor", "switch": "Switch", "and": "AND gate", "turret": "Laser turret",
+	"cross": "Wire crossing", "or": "OR gate", "xor": "XOR gate", "not": "NOT gate", "lamp": "Lamp"}
 const NEEDS_ENGINEER := "%s needs an engineer: build a university and send a worker there"
 const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png", "steel_bridge": "res://assets/buildings/bridge_steel_icon.png",
 	"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
@@ -101,7 +120,11 @@ const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png",
 	"shop": "res://assets/buildings/machine_shop_128.png", "town": "res://assets/buildings/town_center_192.png",
 	"depot": "res://assets/buildings/depot_128.png", "house": "res://assets/buildings/house_128.png",
 	"farm": "res://assets/buildings/farm_128.png",
-	"foundry": "res://assets/buildings/foundry_128.png", "university": "res://assets/buildings/university_192.png"}
+	"foundry": "res://assets/buildings/foundry_128.png", "university": "res://assets/buildings/university_192.png",
+	"wire": "res://assets/buildings/signal_wire_64.png", "sensor": "res://assets/buildings/sensor_64.png", "switch": "res://assets/buildings/switch_sheet.png",
+	"and": "res://assets/buildings/and_gate_sheet.png", "turret": "res://assets/buildings/turret_64.png",
+	"cross": "res://assets/buildings/wire_crossing_64.png", "or": "res://assets/buildings/or_gate_sheet.png", "xor": "res://assets/buildings/xor_gate_sheet.png",
+	"not": "res://assets/buildings/not_gate_sheet.png", "lamp": "res://assets/buildings/lamp_sheet.png"}
 
 const MAX_PLAYERS := 8
 const CHANNEL_HALF := 6.5         # half the width of a strait, in tiles. Tank range is about 5 tiles.
@@ -165,7 +188,7 @@ const SIDES := {
 const BUILDINGS := {
 	"solar": {"texture": "res://assets/buildings/solar_panel_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 80, "gen": 300.0, "cost": {"wood": 20, "silicon": 10, "silver": 10, "copper": 10}, "needs_metal": true},
 	"station": {"texture": "res://assets/buildings/energy_station_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "battery_wh": 10000.0, "max_w": 2000.0, "cost": {"wood": 40, "iron": 30, "copper": 30}, "needs_metal": true},
-	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 800.0, "cost": {"wood": 60, "iron": 40, "copper": 40}, "needs_metal": true},
+	"data": {"texture": "res://assets/buildings/data_center_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "terminal": true, "load": 800.0, "cost": {"wood": 60, "iron": 40, "copper": 40}, "needs_metal": true},
 	"shop": {"texture": "res://assets/buildings/machine_shop_128.png", "anchor": Vector2(64, 83), "size": 2, "hp": 250, "load": 1200.0, "cost": {"wood": 60, "iron": 60}, "needs_metal": true},
 	"repeater": {"texture": "res://assets/buildings/repeater_64.png", "anchor": Vector2(32, 40), "size": 1, "hp": 60, "load": 20.0, "relay": true, "cost": {"iron": 10, "copper": 15}, "needs_metal": true},
 	"charger": {"texture": "res://assets/buildings/charger_64.png", "anchor": Vector2(32, 53), "size": 1, "hp": 120, "load": 300.0, "cost": {"wood": 20, "iron": 20, "copper": 15}, "needs_metal": true},
@@ -175,6 +198,15 @@ const BUILDINGS := {
 	# school: it trains the workers you send inside, instead of making new people
 	"university": {"texture": "res://assets/buildings/university_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 350, "cost": {"wood": 150, "iron": 50}, "trains": ["engineer"], "school": true, "needs_metal": true},
 	"farm": {"texture": "res://assets/buildings/farm_128.png", "growth": "res://assets/buildings/farm_growth.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
+	# the wiring parts, see logic.gd. Only in the demos so far. frames = pictures side by side, whole = with its turning head
+	"sensor": {"texture": "res://assets/buildings/sensor_base_64.png", "whole": "res://assets/buildings/sensor_64.png", "head": "res://assets/buildings/sensor_head_sheet.png", "anchor": Vector2(32, 53), "size": 1, "hp": 80, "load": 100.0, "logic": true, "cost": {"copper": 15, "silicon": 5}, "needs_metal": true},
+	"switch": {"texture": "res://assets/buildings/switch_sheet.png", "frames": 2, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5}, "needs_metal": true},
+	"and": {"texture": "res://assets/buildings/and_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"or": {"texture": "res://assets/buildings/or_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"xor": {"texture": "res://assets/buildings/xor_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"not": {"texture": "res://assets/buildings/not_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"lamp": {"texture": "res://assets/buildings/lamp_sheet.png", "frames": 2, "anchor": Vector2(32, 53), "size": 1, "hp": 40, "logic": true, "cost": {"copper": 5}, "needs_metal": true},
+	"turret": {"texture": "res://assets/buildings/turret_base_64.png", "whole": "res://assets/buildings/turret_64.png", "head": "res://assets/buildings/turret_head_sheet.png", "anchor": Vector2(32, 53), "size": 1, "hp": 200, "load": 500.0, "logic": true, "cost": {"iron": 40, "copper": 20, "silicon": 10}, "needs_metal": true},
 	# cost and seconds_per_tile are for each tile of river crossed, see bridges.gd
 	"bridge": {"texture": "res://assets/buildings/bridge_timber_icon.png", "pieces": "res://assets/buildings/bridge_timber.png", "anchor": Vector2(80, 80), "size": 2, "hp": 200, "cost": {"wood": 6}, "bridge": true, "seconds_per_tile": 0.6},
 	"steel_bridge": {"texture": "res://assets/buildings/bridge_steel_icon.png", "pieces": "res://assets/buildings/bridge_steel.png", "anchor": Vector2(80, 80), "size": 2, "hp": 1200, "cost": {"wood": 2, "iron": 8}, "bridge": true, "seconds_per_tile": 3.0, "needs_metal": true},
@@ -188,7 +220,7 @@ const UNITS := {
 		"work": {"chop": "res://assets/units/human_chop.png", "hammer": "res://assets/units/human_hammer.png", "bucket": "res://assets/units/human_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
 	"engineer": {"name": "Engineer", "key": "E", "icon": "res://assets/units/engineer_64.png", "cost_res": {"food": 100}, "build_time": 25.0, "builder": true, "gatherer": true, "engineer": true, "texture": "res://assets/units/engineer_walk.png", "anchor": Vector2(32, 53),
 		"work": {"chop": "res://assets/units/engineer_chop.png", "hammer": "res://assets/units/engineer_hammer.png", "bucket": "res://assets/units/engineer_bucket.png"}, "work_anchor": Vector2(48, 69), "speed": 110.0, "walk_fps": WALK_FPS * 2.0, "walks": true, "hp": 60, "damage": 3, "range": 90.0, "cooldown": 0.8},
-	"cyborg": {"name": "Cyborg", "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
+	"cyborg": {"name": "Cyborg", "half_human": true, "cost_res": {"iron": 60, "food": 30}, "icon": "res://assets/units/cyborg_64.png", "cost": 600.0, "build_time": 12.0, "texture": "res://assets/units/cyborg_walk.png", "anchor": Vector2(32, 53), "speed": 60.0, "walks": true, "hp": 100, "damage": 10, "range": 150.0, "cooldown": 0.6},
 	"dog": {"name": "Robot dog", "cost_res": {"iron": 50, "food": 30}, "icon": "res://assets/units/robot_dog_v2_64.png", "cost": 500.0, "build_time": 10.0, "texture": "res://assets/units/robot_dog_walk.png", "anchor": Vector2(32, 53), "speed": 75.0, "walks": true, "hp": 80, "damage": 6, "range": 120.0, "cooldown": 0.5},
 	"tank": {"name": "Tank", "cost_res": {"iron": 220, "wood": 60}, "icon": "res://assets/units/tank_96.png", "cost": 2400.0, "build_time": 30.0, "texture": "res://assets/units/tank_hull_sheet.png", "anchor": Vector2(48, 59), "speed": 40.0,
 		"turret": {"texture": "res://assets/units/tank_turret_sheet.png", "anchor": Vector2(80, 91)}, "turn_speed": 7.0,
@@ -252,6 +284,7 @@ class ConstructionBar extends Node2D:
 
 
 class Unit:
+	var kind := ""            # its entry in UNITS
 	var info: Dictionary
 	var node: Node2D          # sits on the ground point
 	var body: Sprite2D
@@ -270,6 +303,8 @@ class Unit:
 				turret.material = body.material
 	var lift := 0.0           # pixels it is raised while on a bridge
 	var auto_target = null    # a target it picked by itself (see tick_auto_target)
+	var dizzy := 0.0          # seconds left of going in circles (a ddos)
+	var stunned := 0.0        # frozen by an EMP until this moment on the clock
 	var guard := ""           # defending by itself: "fight", "return" (going back to its post) or "" (not)
 	var post := Vector2i.ZERO # where it stood before it went to defend
 	var ignored = null        # an enemy it could not get to...
@@ -299,6 +334,7 @@ class Unit:
 
 
 var units: Array[Unit] = []
+var tool_ready := {}        # hacking tool -> the clock time it has recharged
 var selection: Array[Unit] = []
 var dragging := false       # left button is down in select mode
 var drag_start := Vector2.ZERO         # world position where the drag began
@@ -307,11 +343,14 @@ var sites := {}     # cell -> construction site dictionary (one shared per site,
 var occupied := {}  # cell -> building Sprite2D (every cell it covers)
 var deposits := {}  # cell -> {"kind", "amount", "max"} for every cell a deposit covers (one shared dictionary per deposit)
 var bridges := Bridges.new()
+var logic := Logic.new()   # signals: sensors, switches, gates, turrets
+var sandbox: Array = []     # demos: what you can build for free, at once and without workers
 var bridge_plan := {}   # where the bridge under the mouse would go, see _update_ghost
 var farms: Array = []   # the deposits above that are farms
 var biome_noise := FastNoiseLite.new()
 var water_depth := {}   # cell -> 1 (shallows) .. n (deep) for every water tile
 var player_count := 1
+var difficulty := "regular"
 var stock: Array[Dictionary] = []      # resources per player
 var smelt := {}                        # foundry -> {"progress": ore worked so far, "fuel": ore left per wood}
 var metal_unlocked: Array[bool] = []     # per player: has smelted metal, so the power and machine buildings are open
@@ -326,10 +365,9 @@ var panel_buttons: GridContainer
 var panel_build_buttons := {}
 var panel_train_buttons := {}
 var panel_cancel: Button = null
+var panel_prompt: Button          # data centers: opens the terminal
 var panel_key := ""
-var panel_hover := ""
 var panel_timer := 0.0
-var res_label: Label
 var notice: Label
 var notice_timer := 0.0
 var river_wander := RIVER_WANDER   # shrinks as more players squeeze into the map
@@ -344,12 +382,15 @@ var title_screen: Node
 var demo = null   # the running demo (demos.gd), or null in a normal game
 var lake_noise := FastNoiseLite.new()
 var river_noise := FastNoiseLite.new()
-var mini_biome_cache: Array = []   # [polygon, colour] blocks for the minimap, built on first draw
+var mini_land: Control     # minimap: the terrain, drawn once
+var mini_things: Control   # minimap: buildings, trees and so on, drawn once a second
+var mini_timer := 0.0
 var cables := {}    # cell -> cable Sprite2D
 var bombs: Array[Dictionary] = []   # {sprite, time}
 var blasts: Array[Dictionary] = []  # {position, time, count, rings}
 var mode := "select"
 var emp_level := 1
+var outages := {}                   # cell -> the clock time its power comes back after an EMP
 var clock := 0.0
 var last_cable_cell := Vector2i.ZERO
 var grid := AStarGrid2D.new()
@@ -361,7 +402,7 @@ var object_layer: Node2D
 var air_layer: Node2D
 var ghost: Sprite2D
 var camera: Camera2D
-var help: Label
+var hud: Hud                      # the bar at the top
 var minimap: Control
 var fx_layer: Node2D
 var order_marks: Array[Dictionary] = []  # rings that confirm a right-click: {pos, follow, radius, color, age}
@@ -372,7 +413,6 @@ var power_dirty := true
 var cell_voltage := {} # cell -> 0..1 for every cable and building cell
 var power_info := {}   # building Sprite2D -> what the tooltip needs
 var grids: Array = []  # one entry per connected network
-var power_label: Label
 var tooltip: Label
 var hud_timer := 0.0
 var shop_queue := {}   # machine shop Sprite2D -> Array of {kind, progress}
@@ -409,6 +449,9 @@ func _ready() -> void:
 	air_layer = _add_layer()
 	fx_layer = _add_layer()
 	fx_layer.draw.connect(_draw_projectiles)
+	fx_layer.draw.connect(_draw_sparks)
+	logic.setup(self)
+	move_child(logic.layer, overlay.get_index())   # on the ground, under everything that stands on it
 
 	ghost = _make_sprite(null, Vector2.ZERO)
 	ghost.visible = false
@@ -420,21 +463,10 @@ func _ready() -> void:
 
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	help = Label.new()
-	help.position = Vector2(12, 8)
-	help.add_theme_color_override("font_outline_color", Color.BLACK)
-	help.add_theme_constant_override("outline_size", 5)
-	ui.add_child(help)
-	power_label = Label.new()
-	power_label.anchor_left = 1.0
-	power_label.anchor_right = 1.0
-	power_label.offset_left = -560
-	power_label.offset_right = -12
-	power_label.offset_top = 96
-	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	power_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	power_label.add_theme_constant_override("outline_size", 5)
-	ui.add_child(power_label)
+	hud = Hud.new()
+	hud.visible = false
+	hud.menu_pressed.connect(func() -> void: open_pause_menu())
+	ui.add_child(hud)
 	tooltip = Label.new()
 	tooltip.visible = false
 	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -457,27 +489,18 @@ func _ready() -> void:
 	minimap.offset_bottom = -12
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP  # clicks stop here, not in the world
 	minimap.draw.connect(_draw_minimap)
+	mini_land = _minimap_layer(_draw_mini_land)
+	mini_things = _minimap_layer(_draw_mini_things)
 	minimap.gui_input.connect(_minimap_input)
 	ui.add_child(minimap)
 	minimap.visible = false
-	res_label = Label.new()
-	res_label.anchor_left = 1.0
-	res_label.anchor_right = 1.0
-	res_label.offset_left = -560
-	res_label.offset_right = -12
-	res_label.offset_top = 6
-	res_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	res_label.add_theme_font_size_override("font_size", 20)
-	res_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	res_label.add_theme_constant_override("outline_size", 6)
-	ui.add_child(res_label)
 	notice = Label.new()
 	notice.visible = false
 	notice.anchor_left = 0.5
 	notice.anchor_right = 0.5
 	notice.offset_left = -320
 	notice.offset_right = 320
-	notice.offset_top = 150
+	notice.offset_top = 116
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.add_theme_font_size_override("font_size", 20)
 	notice.add_theme_color_override("font_color", Color("ff8a6a"))
@@ -488,10 +511,10 @@ func _ready() -> void:
 	set_mode("select")
 	Settings.load_file()
 	Settings.apply()
-	help.visible = Settings.show_help
 	title_screen = TitleScreen.new()
 	title_screen.play.connect(start_game)
 	title_screen.demo.connect(start_demo)
+	title_screen.resume.connect(load_game)
 	add_child(title_screen)
 
 
@@ -720,8 +743,7 @@ func _try_deposit(kind: String, cell: Vector2i, rng: RandomNumberGenerator, meta
 
 func start_demo(id: String) -> void:
 	start_game(1)
-	help.text = Demos.info(id).caption + "\nEsc: menu"
-	help.visible = true
+	hud.show_caption(Demos.info(id).caption)
 	demo = Demos.new()
 	demo.setup(self, id)
 
@@ -730,12 +752,32 @@ func open_pause_menu(title := "Paused", resume := "Resume") -> void:
 	var menu := PauseMenu.new()
 	menu.title_text = title
 	menu.resume_text = resume
-	menu.quit_to_title.connect(func() -> void: get_tree().reload_current_scene())
+	menu.can_save = demo == null and defeated.count(false) > 0 and not defeated[0]
+	menu.quit_to_title.connect(_to_title)
+	menu.save_and_quit.connect(func() -> void:
+		if SaveGame.write(self):
+			_to_title()
+		else:
+			menu.message = "Saving failed. Is the disk full?"
+			menu.show_page("main"))
 	add_child(menu)
 
 
-func start_game(count: int, difficulty := "regular") -> void:
+func _to_title() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+# Go on with the saved game.
+func load_game() -> void:
+	var data := SaveGame.read()
+	if not data.is_empty():
+		start_game(data.players, data.difficulty, data)
+
+
+func start_game(count: int, level := "regular", saved := {}) -> void:
 	player_count = count
+	difficulty = level
 	make_starts(count)
 	add_child(ground_node)
 	move_child(ground_node, 0)
@@ -748,20 +790,25 @@ func start_game(count: int, difficulty := "regular") -> void:
 		metal_unlocked.append(false)
 	# everyone starts with a town center and a few human workers, and builds the rest
 	for p in starts.size():
+		defeated.append(false)
+		if p > 0:
+			var ai := EnemyAI.new()
+			ai.setup(self, p, difficulty)
+			enemies.append(ai)
+		if not saved.is_empty():
+			continue
 		for offset in [Vector2i(2, 2), Vector2i(-5, 2), Vector2i(2, -5), Vector2i(-5, -5), Vector2i(5, 0), Vector2i(0, 5)]:
 			if place("town", starts[p] + offset, p, true):
 				break
 		for offset in START_WORKERS:
 			var unit := spawn("human", [starts[p] + offset])
 			unit.player = p
-		defeated.append(false)
-		if p > 0:
-			var ai := EnemyAI.new()
-			ai.setup(self, p, difficulty)
-			enemies.append(ai)
 	camera.position = cell_to_world(Vector2(starts[0]))
-	mini_biome_cache.clear()
+	if not saved.is_empty():
+		SaveGame.restore(self, saved)
+	mini_land.queue_redraw()
 	minimap.visible = true
+	hud.visible = true
 	title_screen.queue_free()
 	game_started = true
 
@@ -804,7 +851,7 @@ func check_defeats() -> void:
 func tick_auto_target() -> void:
 	var threats := _threats()
 	for unit in units:
-		if unit.info.damage <= 0 or unit.info.get("builder", false):
+		if unit.info.damage <= 0 or unit.info.get("builder", false) or unit.stunned > clock or unit.dizzy > 0.0:
 			continue
 		if unit.player == 0:
 			_guard(unit, threats)
@@ -951,12 +998,14 @@ func build_cell(point: Vector2, size: int) -> Vector2i:
 # --- building -----------------------------------------------------------------
 
 func can_place(kind: String, cell: Vector2i) -> bool:
-	if kind == "cable":
+	if logic.wires.has(cell) and kind != "emp":
+		return kind == "cross" and not logic.crossings.has(cell)   # turns a piece of wire into a crossing
+	if kind in ["cable", "wire", "cross"]:
 		return in_map(cell) and not bridges.cells.has(cell) and not occupied.has(cell) and not cables.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	if kind == "emp":
 		return in_map(cell) and not occupied.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	for c in footprint(cell, BUILDINGS[kind].size):
-		if not in_map(c) or occupied.has(c) or cables.has(c) or deposits.has(c) or sites.has(c) or bridges.cells.has(c):
+		if not in_map(c) or occupied.has(c) or cables.has(c) or logic.wires.has(c) or deposits.has(c) or sites.has(c) or bridges.cells.has(c):
 			return false
 		for unit in units:
 			if not unit.info.get("flies", false) and world_to_cell(unit.node.position) == c:
@@ -965,6 +1014,7 @@ func can_place(kind: String, cell: Vector2i) -> bool:
 
 
 func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
+	free = free or (player == 0 and not sandbox.is_empty())
 	if player == 0 and not free and not has_builder_for(kind):
 		show_notice(NEEDS_ENGINEER % BUILD_NAMES[kind])
 		return false
@@ -992,6 +1042,12 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 	if BUILDINGS.has(kind) and BUILDINGS[kind].get("farm", false):
 		_place_farm(kind, cell, player)
 		return true
+	if kind == "wire":
+		logic.add_wire(cell)
+		return true
+	if kind == "cross":
+		logic.add_crossing(cell)
+		return true
 	if kind == "cable":
 		var cable := _make_sprite(null, CABLE_ANCHOR)
 		cable.position = cell_to_world(Vector2(cell))
@@ -1000,11 +1056,12 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 	else:
 		var info: Dictionary = BUILDINGS[kind]
 		var building := _make_sprite(load(info.texture), info.anchor)
+		building.hframes = info.get("frames", 1)
 		var shift: float = (info.size - 1) / 2.0
 		building.position = cell_to_world(Vector2(cell) + Vector2(shift, shift))
 		building.material = TeamColor.material(player, PLAYER_COLORS)
 		object_layer.add_child(building)
-		var top: float = info.anchor.y - sprite_top(info.texture)  # height of the artwork above the ground point
+		var top: float = info.anchor.y - sprite_top(info.get("whole", info.texture))  # height of the artwork above the ground point
 		var bar := HealthBar.new()
 		bar.position = Vector2(0, -top - 5)
 		bar.width = 40.0 if info.size > 1 else 24.0
@@ -1022,6 +1079,7 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 		for c in footprint(cell, info.size):
 			occupied[c] = building
 			grid.set_point_solid(c, true)
+		logic.added(building, kind, cell, player)
 		for unit in units:  # old routes may now be blocked
 			if not unit.info.get("flies", false):
 				unit.path.clear()
@@ -1257,14 +1315,18 @@ func update_build(unit: Unit, delta: float) -> void:
 		unit.gather_state = "bgo"
 		return
 	site.progress += delta / float(site.time)
+	show_site_progress(site)
+	if site.progress >= 1.0:
+		_finish_site(site)
+
+
+func show_site_progress(site: Dictionary) -> void:
 	var ratio := clampf(site.progress, 0.0, 1.0)
 	site.bar.ratio = ratio
 	if site.has("plan"):
 		bridges.show_progress(site, ratio)
 	else:
 		site.sprite.modulate = Color(1, 1, 1, 0.35 + 0.6 * ratio)
-	if site.progress >= 1.0:
-		_finish_site(site)
 
 
 func remove_at(cell: Vector2i) -> void:
@@ -1284,6 +1346,9 @@ func remove_at(cell: Vector2i) -> void:
 	if bridge != null:
 		if building_hp[bridge].player == 0:
 			destroy_building(bridge, false)
+		return
+	if logic.wires.has(cell):
+		logic.remove_wire(cell)
 		return
 	if cables.has(cell):
 		cables[cell].queue_free()
@@ -1310,7 +1375,7 @@ func refresh_cables() -> void:
 		cables[cell].texture = load("res://assets/cables/%s.png" % cable_name(cell))
 
 
-# Lay cable from one cell to another without leaving diagonal gaps.
+# Lay cable or signal wire from one cell to another without leaving diagonal gaps.
 func drag_cable(from: Vector2i, to: Vector2i) -> void:
 	var c := from
 	while c != to:
@@ -1319,13 +1384,14 @@ func drag_cable(from: Vector2i, to: Vector2i) -> void:
 			c.x += signi(d.x)
 		else:
 			c.y += signi(d.y)
-		place("cable", c)
+		place(mode, c)
 
 
 # --- units --------------------------------------------------------------------
 
 func spawn(kind: String, patrol: Array) -> Unit:
 	var unit := Unit.new()
+	unit.kind = kind
 	unit.info = UNITS[kind]
 	unit.patrol = []  # no default patrol: units stay put until ordered
 	unit.patrol_index = 1
@@ -1506,7 +1572,7 @@ func recompute_power() -> void:
 			cells[unit.dock] = true
 	var seen := {}
 	for start in cells:
-		if seen.has(start):
+		if seen.has(start) or outages.has(start):   # cells hit by an EMP carry nothing
 			continue
 		var comp: Array[Vector2i] = []
 		var stack: Array[Vector2i] = [start]
@@ -1516,7 +1582,7 @@ func recompute_power() -> void:
 			comp.append(c)
 			for d in NEIGHBORS:
 				var n: Vector2i = c + d
-				if cells.has(n) and not seen.has(n):
+				if cells.has(n) and not seen.has(n) and not outages.has(n):
 					seen[n] = true
 					stack.append(n)
 		solve_grid(comp)
@@ -1616,7 +1682,11 @@ func solve_grid(comp: Array[Vector2i]) -> void:
 	elif draw > 0.0:
 		discharge = minf(draw - gen, avail_w)
 		ratio = clampf((gen + discharge) / draw, 0.0, 1.0)
-	var grid := {"gen": gen, "draw": draw, "useful": useful, "loss": draw - useful,
+	var player := 0   # whose network it is
+	for b in bcells:
+		player = target_player(b)
+		break
+	var grid := {"player": player, "gen": gen, "draw": draw, "useful": useful, "loss": draw - useful,
 		"ratio": ratio, "charge": charge, "discharge": discharge, "room": room, "avail": avail, "stations": stations}
 	grids.append(grid)
 	for e in loads:
@@ -1796,28 +1866,26 @@ func update_hud(delta: float) -> void:
 		var lost := 0.0
 		var short := false
 		for g in grids:
+			if g.player != 0:
+				continue   # an enemy's
 			gen += g.gen
 			used += g.useful
 			lost += g.loss
 			short = short or g.ratio < 0.99
-		var text := "Generating %s    Using %s    Lost in wires %s" % [fmt_w(gen), fmt_w(used), fmt_w(lost)]
-		if not battery.is_empty():
-			var stored := 0.0
-			var cap := 0.0
-			for b in battery:
+		var stored := 0.0
+		var cap := 0.0
+		for b in battery:
+			if (b.player if b is Unit else building_hp[b].player) == 0:
 				stored += battery[b]
 				cap += battery_cap(b)
-			text += "\nBattery %s / %s" % [fmt_wh(stored), fmt_wh(cap)]
-		if short:
-			text += "\nNOT ENOUGH POWER: machines are running slow"
-		power_label.text = text
+		hud.update_power(gen, used, lost, short, stored, cap)
 	update_tooltip()
 
 
 func update_tooltip() -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var text := ""
-	if mode == "select" and not minimap.get_global_rect().has_point(mouse) \
+	if mode == "select" and not hud.covers(mouse) and not minimap.get_global_rect().has_point(mouse) \
 			and not (shop_menu.visible and shop_menu.get_global_rect().has_point(mouse)) \
 			and not (command_panel.visible and command_panel.get_global_rect().has_point(mouse)):
 		text = describe_at(get_global_mouse_position())
@@ -1866,6 +1934,10 @@ func describe_building(b: Sprite2D) -> String:
 	var info: Dictionary = BUILDINGS[data.kind]
 	var pi: Dictionary = power_info.get(b, {"state": "dead"})
 	var health := "Health %d / %d" % [roundi(data.hp), roundi(data.max)]
+	if _uses_power(data.kind) and outage_left(b) > 0.0:
+		return "%s\nKnocked out by an EMP: back in %d s\n%s" % [BUILD_NAMES[data.kind], ceili(outage_left(b)), health]
+	if logic.devices.has(b):
+		return logic.describe(b) + "\n" + health
 	match data.kind:
 		"solar":
 			return "Solar panel\nMakes %s\n%s" % [fmt_w(info.gen), health]
@@ -1885,7 +1957,7 @@ func describe_building(b: Sprite2D) -> String:
 				line += "\nNot charging: needs %d%% signal from a solar panel" % roundi(MIN_VOLTAGE * 100.0)
 			return "Energy station (battery)\nStored %s / %s  (%s)\nCan give or take up to %s\n%s" % [fmt_wh(full), fmt_wh(info.battery_wh), line, fmt_w(info.max_w), health]
 		"data":
-			return "Data center\n" + load_text(info, pi) + "\n" + health
+			return "Data center\n" + load_text(info, pi) + "\nClick it to open the command prompt\n" + health
 		"charger":
 			return "Charging station\n" + load_text(info, pi) + "\nRepairs your robots standing next to it\n" + health
 		"shop":
@@ -1947,13 +2019,8 @@ func shop_at(point: Vector2) -> Sprite2D:
 func _build_shop_menu(ui: CanvasLayer) -> void:
 	shop_menu = PanelContainer.new()
 	shop_menu.visible = false
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.07, 0.1, 0.95)
-	box.border_color = Color("3fd8ff")
-	box.set_border_width_all(2)
-	box.set_content_margin_all(10)
-	box.set_corner_radius_all(6)
-	shop_menu.add_theme_stylebox_override("panel", box)
+	shop_menu.theme = Style.theme()
+	shop_menu.add_theme_stylebox_override("panel", Style.box())
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	shop_menu.add_child(col)
@@ -2158,6 +2225,8 @@ const NO_CELL := Vector2i(-9999, -9999)
 func cost_of(kind: String) -> Dictionary:
 	if BUILDINGS.has(kind):
 		return BUILDINGS[kind].get("cost", {})
+	if kind == "emp":
+		return EMP_LEVELS[emp_level].cost
 	return EXTRA_COSTS.get(kind, {})
 
 
@@ -2290,16 +2359,31 @@ func has_engineer_selected() -> bool:
 
 # Is somebody selected who can build this? (Things only an engineer can do need one in the selection.)
 func has_builder_for(kind: String) -> bool:
-	return not kind in ENGINEER_KINDS or has_engineer_selected()
+	return not sandbox.is_empty() or not kind in ENGINEER_KINDS or has_engineer_selected()
 
 
 func has_worker_selected() -> bool:
 	return not selected_workers().is_empty()
 
 
-func _hotkey_build(kind: String) -> void:
-	if has_worker_selected():
-		_choose_build(kind)
+# What the bottom menu offers.
+func build_list() -> Array:
+	return BUILD_MENU if sandbox.is_empty() else sandbox
+
+
+func _hotkey_build(index: int) -> void:
+	if index < build_list().size() and (has_worker_selected() or not sandbox.is_empty()):
+		_choose_build(build_list()[index])
+
+
+# Its picture in the menu (the first one, if it has several).
+func build_icon(kind: String) -> Texture2D:
+	if not BUILDINGS.get(kind, {}).has("frames"):
+		return load(BUILD_ICONS[kind])
+	var first := AtlasTexture.new()
+	first.atlas = load(BUILD_ICONS[kind])
+	first.region = Rect2(0, 0, 64, 64)
+	return first
 
 
 # --- gathering ---
@@ -2738,16 +2822,11 @@ func _build_command_panel(ui: CanvasLayer) -> void:
 	command_panel.anchor_bottom = 1.0
 	command_panel.offset_left = MINIMAP_SIZE.x + 28
 	command_panel.offset_right = -12
-	command_panel.offset_top = -188
+	command_panel.offset_top = -216   # tall enough for the longest text, so the box never changes size
 	command_panel.offset_bottom = -12
 	command_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # extra text pushes the top up, never off the screen
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.05, 0.07, 0.1, 0.94)
-	box.border_color = Color("3fd8ff")
-	box.set_border_width_all(2)
-	box.set_content_margin_all(10)
-	box.set_corner_radius_all(6)
-	command_panel.add_theme_stylebox_override("panel", box)
+	command_panel.add_theme_stylebox_override("panel", Style.box())
+	command_panel.theme = Style.theme()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	command_panel.add_child(row)
@@ -2779,8 +2858,6 @@ func _panel_button(text: String, icon: Texture2D, hover: String, callback: Calla
 	button.add_theme_constant_override("icon_max_width", 44)
 	button.custom_minimum_size = Vector2(68, 78)
 	button.tooltip_text = hover
-	button.mouse_entered.connect(func() -> void: panel_hover = hover)
-	button.mouse_exited.connect(func() -> void: panel_hover = "")
 	button.pressed.connect(callback)
 	panel_buttons.add_child(button)
 	return button
@@ -2793,17 +2870,22 @@ func _rebuild_panel(key: String) -> void:
 	panel_build_buttons.clear()
 	panel_train_buttons.clear()
 	panel_cancel = null
-	panel_hover = ""
-	if key.begins_with("w"):
-		for i in BUILD_MENU.size():
-			var kind: String = BUILD_MENU[i]
+	panel_prompt = null
+	if key.begins_with("w") or key == "s":
+		for i in build_list().size():
+			var kind: String = build_list()[i]
 			var hover := "%s%s\nCosts %s" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else "", cost_text(cost_of(kind)) + (" per tile of river\nPoint at the river to place it" if is_bridge(kind) else "")]
+			if kind == "emp":
+				var level: Dictionary = EMP_LEVELS[emp_level]
+				hover += "\nLevel %d (U switches): freezes robots %d s,\ncuts power %d s. Yours too!" % [emp_level, level.stun, level.outage]
 			if is_locked(0, kind):
 				hover += "\nLOCKED: smelt some metal first (build a foundry)"
-			if kind in ENGINEER_KINDS and not has_engineer_selected():
+			if not sandbox.is_empty():
+				hover = "%s%s\nFree in this demo" % [BUILD_NAMES[kind], ("  [%d]" % ((i + 1) % 10)) if i < 10 else ""]
+			elif kind in ENGINEER_KINDS and not has_engineer_selected():
 				hover += "\nNeeds an engineer (send a worker to a university)"
 			var label := str(i + 1) if i < 9 else ("0" if i == 9 else "")
-			panel_build_buttons[kind] = _panel_button(label, load(BUILD_ICONS[kind]), hover, _choose_build.bind(kind))
+			panel_build_buttons[kind] = _panel_button(label, build_icon(kind), hover, _choose_build.bind(kind))
 	elif key.begins_with("b") and selected_building != null and building_hp.has(selected_building):
 		var school := is_school(selected_building)
 		var kind: String = building_hp[selected_building].kind
@@ -2815,6 +2897,142 @@ func _rebuild_panel(key: String) -> void:
 			panel_train_buttons[unit_kind] = _panel_button(info.key, load(info.icon), hover, queue_town_unit.bind(unit_kind))
 		if BUILDINGS[kind].has("trains"):
 			panel_cancel = _panel_button("Cancel", null, "Cancel the last one in the queue\nand get the resources back" + ("\nThe worker comes back out" if school else ""), cancel_town_unit)
+		if BUILDINGS[kind].get("terminal", false):
+			panel_prompt = _panel_button("Command\nprompt", null, "Type commands on this computer\nThe game waits while it is open", open_terminal)
+			panel_prompt.custom_minimum_size.x = 110
+
+
+# The data center's computer. It needs power to switch on.
+func open_terminal() -> void:
+	var b := selected_building
+	if b == null or not building_hp.has(b) or not terminal_works(b):
+		return
+	var terminal := Terminal.new()
+	terminal.game = self
+	terminal.computer = b
+	terminal.facts = {"power": "BROWNOUT" if power_info[b].state == "brownout" else "OK", "signal": roundi(power_info[b].voltage * 100.0),
+		"people": pop_used(0), "beds": pop_cap(0), "robots": units.filter(func(u: Unit) -> bool: return u.player == 0 and not u.info.get("builder", false)).size(),
+		"wood": stock[0].wood, "food": stock[0].food, "water": stock[0].water, "iron": stock[0].iron, "copper": stock[0].copper,
+		"silver": stock[0].silver, "silicon": stock[0].silicon}
+	add_child(terminal)
+
+
+func terminal_works(b: Sprite2D) -> bool:
+	return power_info.get(b, {"state": "dead"}).state != "dead"
+
+
+# --- hacking: the data center's "wireshark" and "ddos" (terminal.gd) ---
+
+func tiles_between(b: Sprite2D, unit: Unit) -> int:
+	return roundi(_iso_distance(b.position, unit.node.position) / 45.0)   # a tile is 45 pixels along the ground
+
+
+# The enemy robots this data center can hack, sorted by type. People have nothing to hack, and cyborgs are half human.
+func robots_in_reach(b: Sprite2D) -> Array[Unit]:
+	var list: Array[Unit] = units.filter(func(u: Unit) -> bool: return u.player != 0 and not u.info.get("builder", false) \
+		and not u.info.get("half_human", false) and tiles_between(b, u) <= SCAN_TILES)
+	list.sort_custom(func(x: Unit, y: Unit) -> bool: return x.info.name < y.info.name)
+	return list
+
+
+# Seconds until a hacking tool works again (0 = ready). All your data centers share them.
+func tool_wait(tool: String) -> float:
+	return maxf(0.0, tool_ready.get(tool, 0.0) - clock)
+
+
+func use_tool(tool: String) -> void:
+	tool_ready[tool] = clock + TOOL_RECHARGE[tool]
+
+
+func tools_text() -> String:
+	var parts: PackedStringArray = []
+	for tool in TOOL_RECHARGE:
+		parts.append("%s %s" % [tool, "ready" if tool_wait(tool) <= 0.0 else "%d s" % ceili(tool_wait(tool))])
+	return "   ".join(parts)
+
+
+# Flood the enemy robots in reach with messages: they go in circles and cannot shoot. Returns how many.
+func ddos(b: Sprite2D) -> int:
+	var victims := robots_in_reach(b)
+	for unit in victims:
+		unit.dizzy = DDOS_TIME
+	if not victims.is_empty():
+		use_tool("ddos")
+	return victims.size()
+
+
+func _go_in_circles(unit: Unit, delta: float) -> void:
+	var turn := TAU * DDOS_TURNS / DDOS_TIME
+	var before := unit.dizzy * turn
+	unit.dizzy = maxf(0.0, unit.dizzy - delta)
+	var step := (Vector2.from_angle(unit.dizzy * turn) - Vector2.from_angle(before)) * DDOS_RADIUS
+	step.y /= 2.0   # a circle on the ground looks flat
+	unit.node.position += step
+	if unit.turret != null:
+		unit.body.frame = direction_row(step)
+		unit.turret_angle = unit.body.frame * 2.0
+		unit.turret.frame = unit.body.frame * 2
+	elif unit.info.get("walks", false):
+		unit.walk_time += delta * WALK_FPS
+		unit.body.frame_coords = Vector2i(1 + int(unit.walk_time) % 8, direction_row(step))
+	else:
+		unit.body.flip_h = step.x < 0
+
+
+# As much energy as building one takes.
+func hijack_cost(unit: Unit) -> float:
+	return unit.info.get("cost", 500.0)
+
+
+# Make an enemy robot yours. False if the batteries on the data center's network cannot pay for it.
+func hijack(unit: Unit, b: Sprite2D) -> bool:
+	var pi: Dictionary = power_info.get(b, {})
+	if not pi.has("grid") or not pay_energy(pi.grid, hijack_cost(unit)):
+		return false
+	use_tool("wireshark")
+	unit.player = 0
+	unit.target = null
+	unit.auto_target = null
+	unit.guard = ""
+	unit.path.clear()
+	unit.patrol = []
+	for other in units:   # your own robots stop shooting at it
+		if other.player == 0 and other.target is Unit and is_same(other.target, unit):
+			other.target = null
+			other.path.clear()
+	projectiles = projectiles.filter(func(p: Dictionary) -> bool: return not is_same(p.target, unit))
+	power_dirty = true
+	mark_order(unit.node.position, 30.0, MARK_MOVE, unit)
+	attack_nearby(unit)
+	return true
+
+
+# A hijacked robot turns on its old friends right away: the closest armed enemy, or else anything of theirs.
+# After that it behaves like your other robots (see _guard). False if there is nothing close enough.
+func attack_nearby(unit: Unit) -> bool:
+	if unit.info.damage <= 0:
+		return false
+	var best = null
+	var best_d := INF
+	for other in units + building_hp.keys():
+		if target_player(other) == 0:
+			continue
+		var d: float = target_pos(other).distance_to(unit.node.position)
+		if d > HELP_RANGE:
+			continue
+		if not (other is Unit and other.info.damage > 0 and not other.info.get("builder", false)):
+			d += HELP_RANGE   # armed robots go first
+		if d < best_d:
+			best_d = d
+			best = other
+	if best == null:
+		return false
+	unit.post = world_to_cell(unit.node.position)
+	unit.guard = "fight"
+	unit.target = best
+	unit.auto_target = best
+	unit.repath = 0.0
+	return true
 
 
 func update_command_panel(delta: float) -> void:
@@ -2827,20 +3045,25 @@ func update_command_panel(delta: float) -> void:
 		return
 	panel_timer = 0.12
 	var have: Dictionary = stock[0]
-	res_label.text = "Wood %d     Water %d     Food %d     Pop %d/%d\nIron %d     Copper %d     Silver %d\nOre:  iron %d   copper %d   silver %d   |   Silicon %d" % [
-		have.wood, have.water, have.food, pop_used(0), pop_cap(0), have.iron, have.copper, have.silver,
-		have.iron_ore, have.copper_ore, have.silver_ore, have.silicon]
+	hud.update_stock(have, pop_used(0), pop_cap(0))
 	var workers := selected_workers()
 	var key := ""
 	if selected_building != null and building_hp.has(selected_building):
 		key = "b%d" % selected_building.get_instance_id()
+	elif not sandbox.is_empty():
+		key = "s"
 	elif not workers.is_empty():
 		key = ("w1" if metal_unlocked[0] else "w0") + ("e" if has_engineer_selected() else "")
 	if key != panel_key:
 		panel_key = key
 		_rebuild_panel(key)
 	command_panel.visible = key != ""
-	if key.begins_with("w"):
+	if key == "s":
+		panel_title.text = "Build"
+		panel_detail.text = "Pick a part, then click the map. Drag to lay wires and cables.\nX removes things. Point at a part to see what it does."
+		for kind in panel_build_buttons:
+			panel_build_buttons[kind].modulate = Color(1.0, 0.9, 0.4) if mode == kind else Color.WHITE
+	elif key.begins_with("w"):
 		var engineers := workers.filter(func(u: Unit) -> bool: return u.info.get("engineer", false)).size()
 		var names: PackedStringArray = []
 		if workers.size() > engineers:
@@ -2861,8 +3084,6 @@ func update_command_panel(delta: float) -> void:
 		for k in carrying:
 			text += "\nCarrying %d %s" % [roundi(carrying[k]), String(RESOURCES[k].name).to_lower()]
 		panel_detail.text = text
-		if panel_hover != "":
-			panel_detail.text = panel_hover
 		for kind in panel_build_buttons:
 			var button: Button = panel_build_buttons[kind]
 			button.disabled = is_locked(0, kind) or not has_builder_for(kind) or not can_afford(0, cost_of(kind))
@@ -2892,6 +3113,15 @@ func update_command_panel(delta: float) -> void:
 				text += "\nTraining %s  %d%%   (%d in queue)" % [UNITS[e.kind].name, roundi(e.progress / UNITS[e.kind].build_time * 100.0), queue.size()]
 				if not info.get("school", false) and workers_alive(data.player) >= pop_cap(data.player):
 					text += "\nPaused: build a house to make room"
+		if info.get("terminal", false):
+			if outage_left(selected_building) > 0.0:
+				text += "\nKnocked out by an EMP: back in %d s" % ceili(outage_left(selected_building))
+			elif terminal_works(selected_building):
+				text += "\nThe computer is running. Hacking tools:\n" + tools_text()
+			else:
+				text += "\nNo power: connect it to a solar panel or a charged\nenergy station to use the command prompt."
+		if panel_prompt != null:
+			panel_prompt.disabled = not terminal_works(selected_building)
 		panel_detail.text = text  # keep the queue in view; button help shows in the mouse tooltip
 		for unit_kind in panel_train_buttons:
 			var button: Button = panel_train_buttons[unit_kind]
@@ -3125,6 +3355,7 @@ func destroy_building(building: Sprite2D, fade: bool) -> void:
 			_let_out(building, int(students.get(building, 0)))
 		students.erase(building)
 	building_hp.erase(building)
+	logic.removed(building)
 	battery.erase(building)
 	shop_queue.erase(building)
 	if menu_shop == building:
@@ -3223,11 +3454,12 @@ func arm_bomb(cell: Vector2i) -> void:
 	var sprite := _make_sprite(load("res://assets/buildings/emp_bomb_64.png"), Vector2(32, 53))
 	sprite.position = cell_to_world(Vector2(cell))
 	object_layer.add_child(sprite)
-	bombs.append({"sprite": sprite, "time": FUSE_TIME})
+	bombs.append({"sprite": sprite, "time": FUSE_TIME, "level": emp_level})
 
 
-func _explode(at: Vector2) -> void:
-	var count := 3 if emp_level == 1 else 5
+func _explode(at: Vector2, level: int) -> void:
+	_knock_out(at, EMP_LEVELS[level])
+	var count: int = EMP_LEVELS[level].rings
 	var rings: Array[Sprite2D] = []
 	for i in count:
 		var ring := _make_sprite(load("res://assets/effects/emp_wave_%d.png" % (i + 1)), Vector2(128, 64))
@@ -3238,11 +3470,68 @@ func _explode(at: Vector2) -> void:
 	blasts.append({"time": 0.0, "count": count, "rings": rings})
 
 
+# Robots freeze and the power goes out, whoever owns them. People do not notice a thing.
+func _knock_out(at: Vector2, level: Dictionary) -> void:
+	for unit in units:
+		if not unit.info.get("builder", false) and _iso_distance(unit.node.position, at) <= level.range:
+			unit.stunned = maxf(unit.stunned, clock + level.stun)
+			unit.node.modulate = STUNNED_COLOR
+	for group in [cables.keys(), occupied.keys()]:
+		for cell in group:
+			if _iso_distance(cell_to_world(Vector2(cell)), at) > level.range:
+				continue
+			for c in building_cells[occupied[cell]] if occupied.has(cell) else [cell]:   # a building goes out as a whole
+				outages[c] = maxf(outages.get(c, 0.0), clock + level.outage)
+	power_dirty = true
+
+
+# Distance along the ground: the isometric view squashes it to half in y.
+func _iso_distance(a: Vector2, b: Vector2) -> float:
+	return Vector2(a.x - b.x, (a.y - b.y) * 2.0).length()
+
+
+# Seconds until a building works again after an EMP (0 = it is fine).
+func outage_left(b: Sprite2D) -> float:
+	var left := 0.0
+	for c in building_cells.get(b, []):
+		left = maxf(left, outages.get(c, 0.0) - clock)
+	return left
+
+
+# Little sparks on everything an EMP switched off.
+func _draw_sparks() -> void:
+	var spots: Array[Vector2] = []
+	for unit in units:
+		if unit.stunned > clock:
+			spots.append(aim_point(unit))
+	for b in building_hp:
+		if _uses_power(building_hp[b].kind) and outage_left(b) > 0.0:
+			spots.append(aim_point(b))
+	for cell in outages:
+		if cables.has(cell):
+			spots.append(cell_to_world(Vector2(cell)))
+	var beat := int(clock * 10.0)
+	for i in spots.size():
+		if (beat + i * 7) % 5 > 1:
+			continue   # they flicker
+		var at := spots[i] + Vector2((beat * 13 + i * 29) % 21 - 10, (beat * 17 + i * 11) % 13 - 6)
+		fx_layer.draw_polyline(PackedVector2Array([at + Vector2(-5, -4), at + Vector2(1, -1), at + Vector2(-2, 1), at + Vector2(5, 5)]), Color("8fe9ff"), 1.5)
+
+
+func _uses_power(kind: String) -> bool:
+	var info: Dictionary = BUILDINGS[kind]
+	return info.has("load") or info.has("gen") or info.has("battery_wh")
+
+
 func _update_emp(delta: float) -> void:
+	for cell in outages.keys():
+		if clock >= outages[cell]:
+			outages.erase(cell)
+			power_dirty = true
 	for i in range(bombs.size() - 1, -1, -1):
 		bombs[i].time -= delta
 		if bombs[i].time <= 0.0:
-			_explode(bombs[i].sprite.position)
+			_explode(bombs[i].sprite.position, bombs[i].level)
 			bombs[i].sprite.queue_free()
 			bombs.remove_at(i)
 	for i in range(blasts.size() - 1, -1, -1):
@@ -3270,6 +3559,10 @@ func set_mode(new_mode: String) -> void:
 	mode = new_mode
 	dragging = false
 	ghost.visible = false
+	ghost.frame = 0
+	ghost.hframes = BUILDINGS.get(mode, {}).get("frames", 1)
+	if mode in Logic.GATES:
+		ghost.frame = logic.facing
 	if mode == "cable":
 		ghost.texture = load("res://assets/cables/cable_NE_SW.png")
 		ghost.offset = -CABLE_ANCHOR
@@ -3277,17 +3570,44 @@ func set_mode(new_mode: String) -> void:
 		ghost.texture = load("res://assets/buildings/emp_bomb_64.png")
 		ghost.offset = Vector2(-32, -53)
 	elif BUILDINGS.has(mode) and not is_bridge(mode):
-		ghost.texture = load(BUILDINGS[mode].texture)
+		ghost.texture = load(BUILDINGS[mode].get("whole", BUILDINGS[mode].texture))
 		ghost.offset = -BUILDINGS[mode].anchor
 	_update_help()
 
 
+# Explains what a click does while you are placing or removing something.
 func _update_help() -> void:
-	if demo != null:
-		return   # demos show their own text there
-	var names := {"bridge": "Timber bridge (point at a river)", "steel_bridge": "Steel bridge (point at a river)", "select": "Select", "solar": "Solar panel", "cable": "Cable",
-		"station": "Energy station", "data": "Data center", "repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "emp": "EMP bomb", "town": "Town center", "depot": "Storage depot", "house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University", "remove": "Remove"}
-	help.text = "Mode: %s      EMP level %d\nSelect workers to build (menu below, or keys 1-9 and 0). \nRight-click: move, shoot, or gather (tree, water, ore, silicon, farm)\nLeft-click or drag a box: select (Shift adds)   House or town center: train workers (H)\nUniversity: right-click it to send workers in, then click it and press E for engineers\nWASD / arrows / middle drag: scroll   Wheel: zoom   U Upgrade EMP   X Remove (refunds half)   Esc Select, then menu" % [names[mode], emp_level]
+	var text := ""
+	if mode == "remove":
+		text = "Remove: click a building or cable. Half the cost comes back"
+	elif mode == "emp":
+		text = "Placing: EMP bomb, level %d (U switches)" % emp_level
+	elif is_bridge(mode):
+		text = "Placing: %s. Point at a river" % BUILD_NAMES[mode]
+	elif mode == "cable":
+		text = "Placing: Cable. Drag to lay a line"
+	elif mode == "wire":
+		text = "Placing: Signal wire. Drag to lay a line"
+	elif mode == "cross":
+		text = "Placing: Wire crossing. Two wires pass without touching"
+	elif mode in Logic.GATES:
+		text = "Placing: " + BUILD_NAMES[mode] + ". The signal leaves at the arrow (R turns it)"
+	elif mode != "select":
+		text = "Placing: %s" % BUILD_NAMES[mode]
+	hud.show_hint(text + "     (Esc or right click: stop)" if text != "" else "")
+
+
+# Esc is handled here, or a help popup that happens to be showing would swallow it.
+func _input(event: InputEvent) -> void:
+	if not game_started or not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if shop_menu.visible:
+		close_shop_menu()
+	elif mode == "select":
+		open_pause_menu()
+	else:
+		set_mode("select")   # stop placing
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3295,16 +3615,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_1: _hotkey_build(BUILD_MENU[0])
-			KEY_2: _hotkey_build(BUILD_MENU[1])
-			KEY_3: _hotkey_build(BUILD_MENU[2])
-			KEY_4: _hotkey_build(BUILD_MENU[3])
-			KEY_5: _hotkey_build(BUILD_MENU[4])
-			KEY_6: _hotkey_build(BUILD_MENU[5])
-			KEY_7: _hotkey_build(BUILD_MENU[6])
-			KEY_8: _hotkey_build(BUILD_MENU[7])
-			KEY_9: _hotkey_build(BUILD_MENU[8])
-			KEY_0: _hotkey_build(BUILD_MENU[9])
+			KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				_hotkey_build(posmod(event.physical_keycode - KEY_1, 10))
+			KEY_R:
+				if mode in Logic.GATES:   # turn the gate
+					logic.facing = (logic.facing + 1) % 4
+					ghost.frame = logic.facing
 			KEY_H:
 				if selected_building != null:
 					queue_town_unit("human")
@@ -3312,18 +3628,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if selected_building != null:
 					queue_town_unit("engineer")
 			KEY_X: set_mode("remove")
-			KEY_ESCAPE:
-				if shop_menu.visible:
-					close_shop_menu()
-				elif mode == "select" and selection.is_empty() and selected_building == null:
-					open_pause_menu()   # nothing left to cancel
-				else:
-					if mode == "select":
-						selection.clear()
-						selected_building = null
-					set_mode("select")
 			KEY_U:
 				emp_level = 3 - emp_level  # toggles 1 and 2
+				panel_key = ""   # the EMP button shows the new cost
 				_update_help()
 	elif event is InputEventMouseButton:
 		if event.pressed:
@@ -3337,15 +3644,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 			camera.position -= event.relative / camera.zoom
-		elif event.button_mask & MOUSE_BUTTON_MASK_LEFT and mode == "cable":
+		elif event.button_mask & MOUSE_BUTTON_MASK_LEFT and mode in ["cable", "wire"]:
 			var cell := world_to_cell(get_global_mouse_position())
 			drag_cable(last_cable_cell, cell)
 			last_cable_cell = cell
 
 
 func _zoom(step: int) -> void:
-	# whole-number zoom keeps the pixel art sharp
-	var z := clampf(camera.zoom.x + step, 1.0, 4.0)
+	var at := 0   # the level closest to the zoom right now
+	for i in ZOOMS.size():
+		if absf(ZOOMS[i] - camera.zoom.x) < absf(ZOOMS[at] - camera.zoom.x):
+			at = i
+	var z: float = ZOOMS[clampi(at + step, 0, ZOOMS.size() - 1)]
 	camera.zoom = Vector2(z, z)
 
 
@@ -3356,9 +3666,11 @@ func _left_click(point: Vector2) -> void:
 		place(mode, build_cell(point, BUILDINGS[mode].size))
 	elif mode == "emp":
 		place("emp", world_to_cell(point))
-	elif mode == "cable":
+	elif mode == "cross":
+		place("cross", world_to_cell(point))
+	elif mode in ["cable", "wire"]:
 		last_cable_cell = world_to_cell(point)
-		place("cable", last_cable_cell)
+		place(mode, last_cable_cell)
 	elif mode == "remove":
 		remove_at(world_to_cell(point))
 
@@ -3407,7 +3719,11 @@ func _left_release(point: Vector2) -> void:
 			open_shop_menu(shop)
 			return
 		var own := building_at(point)
-		if own != null and building_hp[own].player == 0 and (BUILDINGS[building_hp[own].kind].get("dropoff", false) or BUILDINGS[building_hp[own].kind].has("trains")):
+		if own != null and building_hp[own].player == 0 and building_hp[own].kind == "switch":
+			logic.toggle(own)
+			logic.clicked = true
+			return
+		if own != null and building_hp[own].player == 0 and (BUILDINGS[building_hp[own].kind].get("dropoff", false) or BUILDINGS[building_hp[own].kind].has("trains") or BUILDINGS[building_hp[own].kind].get("terminal", false)):
 			selection.clear()
 			selected_building = own
 			return
@@ -3584,6 +3900,10 @@ func _process(delta: float) -> void:
 	camera.position += pan * PAN_SPEED * Settings.scroll_speed * delta / camera.zoom.x
 	clamp_camera()
 	minimap.queue_redraw()
+	mini_timer -= delta
+	if mini_timer <= 0.0:
+		mini_timer = 1.0
+		mini_things.queue_redraw()
 	if power_dirty:
 		recompute_power()
 	tick_power(delta)
@@ -3595,7 +3915,7 @@ func _process(delta: float) -> void:
 	update_town_production(delta)
 	update_command_panel(delta)
 	update_hud(delta)
-	if (BUILDINGS.has(mode) or mode == "cable" or mode == "emp") and not (has_worker_selected() and has_builder_for(mode)):
+	if sandbox.is_empty() and (BUILDINGS.has(mode) or mode in ["cable", "wire", "cross", "emp"]) and not (has_worker_selected() and has_builder_for(mode)):
 		set_mode("select")   # no worker, no building
 
 	clock += delta
@@ -3612,6 +3932,14 @@ func _process(delta: float) -> void:
 			check_defeats()
 	for i in units.size():
 		var unit := units[i]
+		if unit.stunned > clock:
+			continue
+		if unit.stunned > 0.0:   # just woke up
+			unit.stunned = 0.0
+			unit.node.modulate = Color.WHITE
+		if unit.dizzy > 0.0:
+			_go_in_circles(unit, delta)
+			continue
 		update_turret(unit, delta)
 		update_attack(unit, delta)
 		if unit.gather_state == "bgo" or unit.gather_state == "build":
@@ -3634,6 +3962,7 @@ func _process(delta: float) -> void:
 		if unit.info.get("flies", false):
 			unit.body.position.y = roundf(sin(clock * 3.0 + i) * DRONE_HEIGHT)
 
+	logic.tick(delta)
 	update_projectiles(delta)
 	update_order_marks(delta)
 	fx_layer.queue_redraw()
@@ -3700,46 +4029,78 @@ func _minimap_input(event: InputEvent) -> void:
 		clamp_camera()
 
 
-func _draw_minimap() -> void:
-	minimap.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color(0, 0, 0, 0.6))
+# Drawing everything every frame made the game slow, so the parts that hardly change are layers of their own.
+func _minimap_layer(draw: Callable) -> Control:
+	var layer := Control.new()
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.show_behind_parent = true
+	layer.draw.connect(draw)
+	minimap.add_child(layer)
+	return layer
+
+
+# Many four-sided shapes in one go, which is far quicker than one at a time.
+# points has 4 corners per shape, colors one colour per shape.
+func _draw_shapes(item: CanvasItem, points: PackedVector2Array, colors: PackedColorArray) -> void:
+	if colors.is_empty():
+		return
+	var corner_colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in colors.size():
+		for k in 4:
+			corner_colors.append(colors[i])
+		for k in [0, 1, 2, 0, 2, 3]:
+			indices.append(i * 4 + k)
+	RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices, points, corner_colors)
+
+
+func _draw_mini_land() -> void:
+	mini_land.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color(0.05, 0.07, 0.1, 0.94))
 	var lo := MAP_MIN
 	var hi := MAP_MIN + MAP_SIZE - 1
 	var corners := PackedVector2Array()
 	for c in [Vector2(lo, lo), Vector2(hi, lo), Vector2(hi, hi), Vector2(lo, hi)]:
 		corners.append(world_to_mini(cell_to_world(c)))
-	minimap.draw_colored_polygon(corners, BIOMES.meadow.mini)
-	if mini_biome_cache.is_empty():
-		for a in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):   # coarse blocks of 4x4 cells are enough for the minimap
-			for b in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):
-				var biome := biome_at(Vector2i(a + 2, b + 2))
-				var color: Color = BIOMES[biome].mini
-				if water_depth.has(Vector2i(a + 2, b + 2)):
-					color = DEPOSITS.water.color
-				elif biome == "meadow":
-					continue
-				var block := PackedVector2Array()
-				for c in [Vector2(a - 0.5, b - 0.5), Vector2(a + 3.5, b - 0.5), Vector2(a + 3.5, b + 3.5), Vector2(a - 0.5, b + 3.5)]:
-					block.append(world_to_mini(cell_to_world(c)))
-				mini_biome_cache.append([block, color])
-	for entry in mini_biome_cache:
-		minimap.draw_colored_polygon(entry[0], entry[1])
+	mini_land.draw_colored_polygon(corners, BIOMES.meadow.mini)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for a in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):   # coarse blocks of 4x4 cells are enough for the minimap
+		for b in range(MAP_MIN, MAP_MIN + MAP_SIZE, 4):
+			var biome := biome_at(Vector2i(a + 2, b + 2))
+			if water_depth.has(Vector2i(a + 2, b + 2)):
+				colors.append(DEPOSITS.water.color)
+			elif biome == "meadow":
+				continue
+			else:
+				colors.append(BIOMES[biome].mini)
+			for c in [Vector2(a - 0.5, b - 0.5), Vector2(a + 3.5, b - 0.5), Vector2(a + 3.5, b + 3.5), Vector2(a - 0.5, b + 3.5)]:
+				points.append(world_to_mini(cell_to_world(c)))
+	_draw_shapes(mini_land, points, colors)
+
+
+func _draw_mini_things() -> void:
 	for cell in cables:
-		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), Color("c9a227"))
+		mini_things.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), Color("c9a227"))
 	for cell in bridges.cells:
-		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("c98a4b"))
+		mini_things.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("c98a4b"))
 	for cell in occupied:
-		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("d8d8d8") if building_hp[occupied[cell]].player == 0 else PLAYER_COLORS[building_hp[occupied[cell]].player])
+		var owner: int = building_hp[occupied[cell]].player
+		mini_things.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1.5, 1), Vector2(3, 2)), Color("d8d8d8") if owner == 0 else PLAYER_COLORS[owner])
 	for cell in deposits:
-		if deposits[cell].kind == "water":
-			continue
-		minimap.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), DEPOSITS[deposits[cell].kind].color)
+		if deposits[cell].kind != "water":
+			mini_things.draw_rect(Rect2(world_to_mini(cell_to_world(Vector2(cell))) - Vector2(1, 0.5), Vector2(2, 1)), DEPOSITS[deposits[cell].kind].color)
+
+
+# The part that moves: units and the box that shows where you are looking.
+func _draw_minimap() -> void:
 	for unit in units:
 		var color: Color = Color.WHITE if selection.has(unit) else PLAYER_COLORS[unit.player]
 		minimap.draw_circle(world_to_mini(unit.node.position), 2.0, color)
 	var view := Rect2(camera.position - get_viewport_rect().size / camera.zoom / 2.0, get_viewport_rect().size / camera.zoom)
 	var corner := world_to_mini(view.position)
 	minimap.draw_rect(Rect2(corner, view.size / map_bounds().size * minimap.size), Color.WHITE, false, 1.0)
-	minimap.draw_rect(Rect2(Vector2.ZERO, minimap.size), Color("202020"), false, 2.0)
+	minimap.draw_rect(Rect2(Vector2.ZERO, minimap.size), Style.EDGE, false, 2.0)
 
 
 func _next_to_water(cell: Vector2i) -> bool:
@@ -3751,6 +4112,8 @@ func _next_to_water(cell: Vector2i) -> bool:
 
 
 func _draw_ground(ground: Node2D) -> void:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
 	for a in range(MAP_MIN, MAP_MIN + MAP_SIZE):
 		for b in range(MAP_MIN, MAP_MIN + MAP_SIZE):
 			var here := Vector2i(a, b)
@@ -3763,10 +4126,21 @@ func _draw_ground(ground: Node2D) -> void:
 			else:
 				var shades: Array = BIOMES[biome_at(here)].ground
 				shade = shades[posmod(a + b, 2)]
-			ground.draw_colored_polygon(_diamond(cell_to_world(Vector2(a, b))), shade)
+			points.append_array(_diamond(cell_to_world(Vector2(a, b))))
+			colors.append(shade)
+	_draw_shapes(ground, points, colors)
 
 
 func _draw_overlay() -> void:
+	if mode in ["wire", "cross"]:
+		var here := world_to_cell(get_global_mouse_position())
+		overlay.draw_colored_polygon(_diamond(cell_to_world(Vector2(here))), Color(1.0, 0.85, 0.3, 0.45) if can_place(mode, here) else Color(1.0, 0.3, 0.3, 0.45))
+	elif mode in ["sensor", "turret"]:
+		logic.draw_reach(overlay, mode, ghost.position)
+	elif mode == "select":
+		var pointed := building_at(get_global_mouse_position())
+		if pointed != null and logic.devices.has(pointed):
+			logic.draw_reach(overlay, logic.devices[pointed].kind, pointed.position)
 	if is_bridge(mode):
 		var fits := not bridge_plan.has("error") and can_afford(0, bridges.cost(mode, bridge_plan.length))
 		var color := Color(0.5, 1.0, 0.5, 0.45) if fits else Color(1.0, 0.3, 0.3, 0.45)

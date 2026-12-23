@@ -6,7 +6,6 @@ const PATH := "user://settings.cfg"
 static var fullscreen := false
 static var vsync := true
 static var scroll_speed := 1.0   # multiplies PAN_SPEED in main.gd
-static var show_help := true     # the controls text in the top left corner
 
 
 static func load_file() -> void:
@@ -16,7 +15,6 @@ static func load_file() -> void:
 	fullscreen = file.get_value("video", "fullscreen", fullscreen)
 	vsync = file.get_value("video", "vsync", vsync)
 	scroll_speed = clampf(file.get_value("game", "scroll_speed", scroll_speed), 0.5, 3.0)
-	show_help = file.get_value("game", "show_help", show_help)
 
 
 static func save_file() -> void:
@@ -24,7 +22,6 @@ static func save_file() -> void:
 	file.set_value("video", "fullscreen", fullscreen)
 	file.set_value("video", "vsync", vsync)
 	file.set_value("game", "scroll_speed", scroll_speed)
-	file.set_value("game", "show_help", show_help)
 	file.save(PATH)
 
 

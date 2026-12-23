@@ -132,7 +132,7 @@ func _defend(army: Array) -> void:
 
 
 func _attack(army: Array) -> void:
-	attackers = attackers.filter(func(u) -> bool: return not u.dead)
+	attackers = attackers.filter(func(u) -> bool: return not u.dead and u.player == player)   # dead, or hijacked
 	var enough := squad_size
 	if main.clock >= next_attack + level.patience:
 		enough = 1   # tired of waiting: go with whatever there is

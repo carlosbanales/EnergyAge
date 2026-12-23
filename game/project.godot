@@ -19,6 +19,10 @@ config/features=PackedStringArray("4.8")
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[gui]
+
+timers/tooltip_delay_sec=0.15
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

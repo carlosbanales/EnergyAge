@@ -4,10 +4,12 @@ extends Node
 
 signal play(players: int, difficulty: String)
 signal demo(id: String)
+signal resume                       # go on with the saved game
 
 const Settings := preload("res://scripts/settings.gd")
 const Demos := preload("res://scripts/demos.gd")
 const EnemyAI := preload("res://scripts/enemy_ai.gd")
+const SaveGame := preload("res://scripts/save_game.gd")
 const PixelText := preload("res://scripts/pixel_text.gd")
 
 const NIGHT := Color(0.25, 0.30, 0.52)
@@ -338,6 +340,8 @@ func show_page(which: String) -> void:
 		child.queue_free()
 	match which:
 		"main":
+			if SaveGame.exists():
+				_item("Continue", func() -> void: resume.emit())
 			_item("Single player", show_page.bind("single"))
 			_item("Multiplayer", show_page.bind("multi"))
 			_item("Demos", show_page.bind("demos"))
@@ -373,15 +377,16 @@ func show_page(which: String) -> void:
 		"demos":
 			for entry in Demos.LIST:
 				_item(entry.name, func() -> void: demo.emit(entry.id))
-				_text(entry.about)
-				var gap := Control.new()
-				gap.custom_minimum_size = Vector2(0, 6)
-				page.add_child(gap)
+				var about := Label.new()   # next to the name
+				about.text = entry.about
+				about.add_theme_color_override("font_color", TEXT)
+				about.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+				about.position.x = 330.0
+				page.get_child(-1).add_child(about)
 			_back()
 		"settings":
 			_toggle("Fullscreen", Settings.fullscreen, func(on: bool) -> void: Settings.fullscreen = on)
 			_toggle("Smooth frames (VSync)", Settings.vsync, func(on: bool) -> void: Settings.vsync = on)
-			_toggle("Show controls while playing", Settings.show_help, func(on: bool) -> void: Settings.show_help = on)
 			_scroll_slider()
 			_back()
 	for child in page.get_children():

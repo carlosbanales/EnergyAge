@@ -1,0 +1,28 @@
+{
+	"about": [
+		"Circuits as text, see load_circuit in logic.gd. Every cell is two characters:",
+		"++ wire   ## crossing   Sw switch   La lamp   Se sensor   Tu turret   .. nothing",
+		"Gates are a letter and the way their arrow points: A and, O or, X xor, N not, then > < ^ v"
+	],
+	"adder_slice": [
+		".. .. Sw .. .. .. Sw ..",
+		"++ ++ ## ++ ++ .. ++ ..",
+		"++ .. ++ .. ++ .. ++ ..",
+		"++ .. ++ ++ A^ ++ ++ ..",
+		"++ .. ++ .. .. .. ++ ..",
+		"++ .. ++ ++ Xv ++ ++ ..",
+		"++ .. .. .. ++ .. .. ..",
+		"++ .. ++ ++ ++ .. .. ..",
+		"++ .. ++ .. .. .. .. ..",
+		"++ .. ++ ++ Xv ++ ++ ..",
+		"++ .. ++ .. ++ .. ++ ..",
+		"++ .. ++ .. ++ .. ++ ..",
+		"++ .. ++ Av ## ++ ++ ..",
+		"++ .. .. ++ ## .. ++ ..",
+		"## ++ ++ O< ## .. ++ ++",
+		"++ .. .. ++ ## .. .. ..",
+		"++ ++ ++ ++ ## .. .. ..",
+		".. .. .. .. ++ .. .. ..",
+		".. .. .. .. La .. .. .."
+	]
+}

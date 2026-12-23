@@ -1,0 +1,83 @@
+{
+	"readme.txt": [
+		"Welcome to your data center!",
+		"",
+		"This is a command prompt. Instead of clicking, you type what you want.",
+		"Real computers have one too, and these commands work on them as well.",
+		"",
+		"Try this:",
+		"  ls             see what is in this folder",
+		"  cd lessons     go into the lessons folder",
+		"  ls             see what is in there"
+	],
+	"lessons": {
+		"1_folders.txt": [
+			"LESSON 1: FOLDERS",
+			"",
+			"A computer keeps files in folders, and folders can hold more folders.",
+			"The very first one is called / and everything else is inside it.",
+			"",
+			"  pwd      where am I?",
+			"  ls       what is here?",
+			"  cd ..    go back out, one folder up",
+			"",
+			"Next, type:  cat 2_power.txt"
+		],
+		"2_power.txt": [
+			"LESSON 2: POWER",
+			"",
+			"This computer only runs because electricity gets to it.",
+			"Every cable tile loses 5% of the signal. Under 50%, machines stop.",
+			"A repeater reads a weak signal and sends out a fresh 100%.",
+			"",
+			"To see how strong yours is, type:  cat /status/power.txt",
+			"",
+			"Next, type:  cat 3_signals.txt"
+		],
+		"3_signals.txt": [
+			"LESSON 3: SIGNALS",
+			"",
+			"Robots get their orders by radio, in small pieces called packets.",
+			"Wireshark is a real tool that shows the packets on a network.",
+			"",
+			"  wireshark     find enemy robots nearby and take one over",
+			"",
+			"Choose with the up and down arrows and press Enter.",
+			"It uses battery power, as much as building that robot takes.",
+			"Cyborgs are half human, so they cannot be hacked.",
+			"",
+			"It works because these robots do not scramble their signals.",
+			"Real networks do (encryption), so nobody can read along.",
+			"In real life, only listen to networks that you own or may test.",
+			"",
+			"Next, type:  cat 4_ddos.txt"
+		],
+		"4_ddos.txt": [
+			"LESSON 4: DDOS",
+			"",
+			"A computer can only read so many messages at once.",
+			"Send it far too many, and the real ones get lost in the crowd.",
+			"From many computers at the same time, that is called a DDoS:",
+			"distributed denial of service.",
+			"",
+			"  ddos      enemy robots nearby lose their orders for a moment",
+			"  tools     see which tools are ready and which are recharging",
+			"",
+			"In real life it is a crime. Websites protect themselves by",
+			"filtering the flood and spreading it over many computers."
+		]
+	},
+	"status": {
+		"power.txt": [
+			"Power:   {power}",
+			"Signal:  {signal}%"
+		],
+		"base.txt": [
+			"People:   {people} (beds for {beds})",
+			"Robots:   {robots}",
+			"",
+			"Wood {wood}   Food {food}   Water {water}",
+			"Iron {iron}   Copper {copper}   Silver {silver}   Silicon {silicon}"
+		]
+	}
+}
