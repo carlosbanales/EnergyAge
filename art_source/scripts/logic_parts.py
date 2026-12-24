@@ -6,7 +6,7 @@
 #   turret_64.png, sensor_64.png                whole ones, for the build menu
 #   switch_sheet.png, lamp_sheet.png            2 frames: off, on
 #   and_, or_, xor_, not_gate_sheet.png         8 frames: output towards +x, +y, -x, -y (map directions), first off, then on
-#   signal_wire_64.png, wire_crossing_64.png    menu pictures of the wires
+#   signal_wire_64.png, wire_crossing_64.png, circuit_board_64.png    menu pictures of the wires
 #   art_source/previews/logic_parts_preview.png  everything, enlarged
 #   art_source/models/logic_parts.blend          the models side by side
 import bpy, math, os
@@ -183,6 +183,15 @@ for x in range(8, 56):
     flat[y - 5:y + 6, x] = (0.07, 0.08, 0.11, 1)
     flat[y - 1:y + 2, x] = (1.0, 0.82, 0.29, 1)
 save(flat, os.path.join(OUT, "wire_crossing_64.png"))
+flat = np.zeros((SIZE, SIZE, 4), np.float32)   # a tile of circuit board, seen like the ground
+for y in range(SIZE):
+    for x in range(SIZE):
+        d = abs(x - 31.5) / 26 + abs(y - 40) / 13
+        if d <= 1:
+            flat[y, x] = (0.79, 0.64, 0.29, 1) if d > 0.86 else (0.08, 0.44, 0.36, 1)
+for x in range(22, 43):
+    flat[40 - (x - 32) // 2, x] = (1.0, 0.82, 0.29, 1)
+save(flat, os.path.join(OUT, "circuit_board_64.png"))
 
 sheet = np.zeros((SIZE * len(shown), SIZE * 10, 4), np.float32)
 sheet[...] = (0.36, 0.45, 0.27, 1)

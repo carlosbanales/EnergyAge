@@ -72,6 +72,9 @@ Charging station (20 wood, 20 iron, 15 copper; draws 300 W): while powered it re
 10 health per second, slower in a brownout. Workers are human and are not affected. Art: `art_source/scripts/charging_station.py`.
 
 ## Signals (only in the demos so far)
+Gates and lamps (5 W each) and switches only work on a **circuit board** (green floor, drag out a rectangle). One power cable at its edge feeds the whole board without loss.
+Sensors and turrets stand next to a board and need their own cable. Without power, nothing on the board gives a signal.
+
 Signal wires (yellow) carry on or off, and are separate from power cables. `logic.gd` runs them in fixed steps, ten a second.
 
 | Part | What it does |

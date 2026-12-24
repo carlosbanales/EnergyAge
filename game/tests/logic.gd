@@ -41,8 +41,55 @@ func _on(building) -> bool:
 
 
 func _steps(count := 4) -> void:
+	if main.power_dirty:
+		main.recompute_power()
 	for i in count:
 		main.logic.step()
+
+
+# A gate needs a board, and the board needs a cable.
+func _unpowered() -> void:
+	main.logic.facing = 0
+	var gate = _put("not", 3, 3)
+	_steps()
+	_check("a NOT gate on the grass does nothing", not _on(gate))
+	main.set_mode("board")   # drag it out with the mouse, from corner to corner
+	main._left_click(main.cell_to_world(Vector2(o + Vector2i(5, 4))))
+	main._left_release(main.cell_to_world(Vector2(o + Vector2i(2, 2))))
+	main.set_mode("select")
+	_steps()
+	var lever = _put("switch", 4, 3)
+	var lamp = _put("lamp", 5, 3)
+	main.logic.toggle(lever)
+	_steps()
+	_check("the board goes under it, but has no power", main.logic.boards.size() == 21 and not _on(gate))
+	main.place("cable", o + Vector2i(7, 5))
+	main.place("cable", o + Vector2i(6, 5))
+	main.place("cable", o + Vector2i(6, 4))
+	_steps()
+	_check("one cable at the edge powers it", _on(lamp))
+	main.remove_at(o + Vector2i(4, 3))
+	main.remove_at(o + Vector2i(5, 3))
+	_steps()
+	_check("no cables or turrets on a board", not main.can_place("cable", o + Vector2i(4, 3)) and _on(gate) and not main.can_place("turret", o + Vector2i(4, 3)))
+	main.place("turret", o + Vector2i(1, 3), 0, true)
+	_steps()
+	_check("a board does not feed the turret beside it", main.logic.strength(main.occupied[o + Vector2i(1, 3)]) == 0.0)
+	main._knock_out(main.cell_to_world(Vector2(o + Vector2i(4, 3))), {"range": 60.0, "stun": 1.0, "outage": 1.0})
+	_steps()
+	_check("an EMP knocks out the board", not _on(gate))
+	main.outages.clear()
+	main.power_dirty = true
+	_steps()
+	_check("and it comes back", _on(gate))
+	main.remove_at(o + Vector2i(7, 5))
+	_steps()
+	_check("cut the cable and the gate goes out", not _on(gate))
+	for cell in [Vector2i(3, 3), Vector2i(1, 3), Vector2i(6, 5), Vector2i(6, 4)]:
+		main.remove_at(o + cell)
+	for x in range(2, 6):
+		for y in range(2, 5):
+			main.remove_at(o + Vector2i(x, y))
 
 
 # Every combination of two switches, with the gate pointing each of the four ways.
@@ -146,8 +193,16 @@ func _process(_delta: float) -> bool:
 		main.start_demo("logic")
 		o = main.demo.origin
 		main.demo.next_drone = INF
+		_unpowered()
+		main.place_board(o + Vector2i(0, 1), o + Vector2i(6, 5))
+		main.place("cable", o + Vector2i(7, 5))
 		_gates()
 		_more()
+		for x in 7:
+			for y in range(1, 6):
+				main.remove_at(o + Vector2i(x, y))
+		main.remove_at(o + Vector2i(7, 5))
+		_check("the test board is gone, the demo's is not", main.logic.boards.size() == 9)
 		main.demo.next_drone = main.clock + 0.5
 	elif frame == 60:
 		_check("the menu offers the parts", main.panel_build_buttons.has("wire") and main.panel_build_buttons.has("and"))

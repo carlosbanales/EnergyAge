@@ -5,6 +5,8 @@
 #   - ten times a second every part looks at its inputs and then they all change at once, so a signal needs one step
 #     per gate. That fixed order is what will make loops (memory, clocks) possible.
 #   - at a crossing two wires pass over each other without touching: one along x, one along y
+#   - gates, lamps and switches only work on a circuit board with power. One power cable at its edge feeds the whole board, without
+#     loss. A board does not feed sensors and turrets: those need their own cable
 # To add a gate: an entry in BUILDINGS (main.gd), its name in GATES and a case in _wants.
 # Whole circuits can be written as text, see load_circuit and data/circuits.json.
 extends RefCounted
@@ -18,11 +20,16 @@ const HIT_TIME := 0.2           # seconds between two hits of the beam
 const SIDES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]   # the way a gate can face
 const GATES := ["and", "or", "xor", "not"]
 const CIRCUITS := "res://data/circuits.json"
+const BOARD_ON := Color("14705c")
+const BOARD_OFF := Color("2c4540")
+const BOARD_EDGE := Color("c9a24a")
 const WIRE_ON := Color("ffd24a")
 const WIRE_OFF := Color("6b5326")
 
 var main
 var layer: Node2D
+var board_layer: Node2D
+var boards := {}       # cell -> true
 var wires := {}        # cell -> the number of its net (crossings are in here too, but have two: see crossings)
 var crossings := {}    # cell -> [net along x, net along y]
 var net_on := {}       # number of a net -> does it carry a signal
@@ -35,6 +42,8 @@ var clicked := false   # has the player flipped a switch
 
 func setup(game) -> void:
 	main = game
+	board_layer = main._add_layer()
+	board_layer.draw.connect(_draw_boards)
 	layer = main._add_layer()
 	layer.draw.connect(_draw_wires)
 	main.fx_layer.draw.connect(_draw_beams)
@@ -79,6 +88,68 @@ func added(building: Sprite2D, kind: String, cell: Vector2i, player: int) -> voi
 func removed(building: Sprite2D) -> void:
 	if devices.erase(building):
 		layer.queue_redraw()
+
+
+# --- circuit boards and power ---
+
+# Gates, lamps and switches stand on a board. Everything else goes next to it.
+func fits_on_board(kind: String) -> bool:
+	return main.BUILDINGS[kind].has("on_board") or kind == "switch"
+
+
+# Does the building in this cell pass power on? Small signal parts do not, only the board under them does.
+func carries_power(cell: Vector2i) -> bool:
+	return boards.has(cell) or not fits_on_board(main.building_hp[main.occupied[cell]].kind)
+
+
+# A board gives no power to a sensor or turret right next to it, nor takes any.
+func keeps_apart(a: Vector2i, b: Vector2i) -> bool:
+	if boards.has(a) == boards.has(b):
+		return false
+	var beside: Vector2i = b if boards.has(a) else a
+	return main.occupied.has(beside) and devices.has(main.occupied[beside])
+
+
+# Does this part get what it needs from the board under it?
+func board_power(building: Sprite2D, d: Dictionary) -> bool:
+	return boards.has(d.cell) and _board_lit(d.cell) and main.power_info.get(building, {}).get("grid", {}).get("ratio", 0.0) > 0.0
+
+
+# Is it putting a signal out? A switch makes no power itself: it only lets through what the board has.
+func _sends(building: Sprite2D, d: Dictionary) -> bool:
+	return d.on and (d.kind != "switch" or board_power(building, d))
+
+
+# Drawn in rows, so a big board is still only a few shapes.
+func _draw_boards() -> void:
+	var lines := PackedVector2Array()
+	var rim := PackedVector2Array()
+	for cell in boards:
+		var lit := _board_lit(cell)
+		if not boards.has(cell - Vector2i(1, 0)) or _board_lit(cell - Vector2i(1, 0)) != lit:
+			var last: Vector2i = cell
+			while boards.has(last + Vector2i(1, 0)) and _board_lit(last + Vector2i(1, 0)) == lit:
+				last.x += 1
+			var a := Vector2(cell) - Vector2(0.5, 0.5)
+			var b := Vector2(last) + Vector2(0.5, 0.5)
+			board_layer.draw_colored_polygon(PackedVector2Array([main.cell_to_world(a), main.cell_to_world(Vector2(b.x, a.y)),
+				main.cell_to_world(b), main.cell_to_world(Vector2(a.x, b.y))]), BOARD_ON if lit else BOARD_OFF)
+		for i in 4:
+			var out := Vector2(SIDES[i]) / 2.0
+			var along := Vector2(-out.y, out.x)
+			var ends := [main.cell_to_world(Vector2(cell) + out - along), main.cell_to_world(Vector2(cell) + out + along)]
+			if not boards.has(cell + SIDES[i]):
+				rim.append_array(ends)
+			elif i < 2:
+				lines.append_array(ends)
+	if not lines.is_empty():
+		board_layer.draw_multiline(lines, Color(0, 0, 0, 0.16), 1.0)
+	if not rim.is_empty():
+		board_layer.draw_multiline(rim, BOARD_EDGE, 3.0)
+
+
+func _board_lit(cell: Vector2i) -> bool:
+	return main.cell_voltage.get(cell, 0.0) >= main.MIN_VOLTAGE
 
 
 func toggle(building: Sprite2D) -> void:
@@ -180,11 +251,13 @@ func inputs(d: Dictionary) -> Array:
 		elif main.occupied.has(cell) and devices.has(main.occupied[cell]):
 			var other: Dictionary = devices[main.occupied[cell]]
 			if _gives_to(other, d.cell):
-				list.append(other.on)
+				list.append(_sends(main.occupied[cell], other))
 	return list
 
 
 func _wants(building: Sprite2D, d: Dictionary) -> bool:
+	if main.BUILDINGS[d.kind].has("on_board") and not board_power(building, d):
+		return false   # no power: even a NOT gate has nothing to give
 	match d.kind:
 		"sensor":
 			d.target = _nearest_enemy(building.position, d.player, SENSOR_RANGE) if strength(building) > 0.0 else null
@@ -209,7 +282,7 @@ func step() -> void:
 		net_on[number] = false
 	for building in devices:
 		var d: Dictionary = devices[building]
-		if d.on:
+		if _sends(building, d):
 			for i in 4:
 				var cell: Vector2i = d.cell + SIDES[i]
 				if wires.has(cell) and _gives_to(d, cell):
@@ -353,6 +426,8 @@ func draw_reach(on: CanvasItem, kind: String, at: Vector2) -> void:
 func describe(building: Sprite2D) -> String:
 	var d: Dictionary = devices[building]
 	var state := "ON" if d.on else "off"
+	if fits_on_board(d.kind) and not board_power(building, d):
+		return "%s: no power\n%s" % [main.BUILD_NAMES[d.kind], "Connect the edge of its board to a power cable" if boards.has(d.cell) else "Put a circuit board under it"]
 	match d.kind:
 		"sensor":
 			if strength(building) <= 0.0:

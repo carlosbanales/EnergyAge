@@ -22,14 +22,14 @@ const LIST := [
 
 # The steps of the smart defense demo. _tick_logic decides when one is done.
 const LOGIC_STEPS := [
-	"Smart defense, step 1 of 4\nThe radar has no power, so it sees nothing.\nPick Cable (2) and drag a line from the battery station (or its blue cable) to the radar.",
+	"Smart defense, step 1 of 4\nThe radar has no power, so it sees nothing.\nPick Cable (2) and drag a line from the battery station (or any blue cable) to the radar.",
 	"Smart defense, step 2 of 4\nThe radar is awake! The turret has power too, but nobody tells it when to shoot.\nPick Signal wire (1) and drag a line from the radar to the turret.",
-	"Smart defense, step 3 of 4\nIt shoots by itself! Now add an off switch, so the turret needs BOTH: an enemy AND your permission.\nRemove a piece of the wire (X) and put an AND gate there, with its arrow (R turns it) to the turret.\nThen wire a Switch to another side of the gate, and click the switch to turn it on.",
+	"Smart defense, step 3 of 4\nIt shoots by itself! Now add an off switch, so the turret needs BOTH: an enemy AND your permission.\nRemove a piece of the wire (X) and put an AND gate there, on the green board that gives it power, with its arrow (R turns it) to the turret.\nThen put a Switch against another side of the gate, and click the switch to turn it on.",
 	"Smart defense, step 4 of 4\nThe gate only lets the signal through when both are on. Click the switch off, and watch the next drone get away.",
 	"You built a machine that decides for itself!\nNow play: add more sensors and turrets, or make the power cable longer and see the beam get weaker.",
 ]
 const DRONE_EVERY := 9.0
-const PARTS := ["wire", "cable", "sensor", "switch", "and", "turret", "or", "xor", "not", "lamp", "cross", "solar", "repeater"]
+const PARTS := ["wire", "cable", "board", "sensor", "switch", "and", "turret", "or", "xor", "not", "lamp", "cross", "solar", "repeater"]
 const BITS := 4            # the adding machine is this many slices next to each other
 const SLICE := Vector2i(8, 19)
 const SHOW := [[5, 3], [9, 6], [1, 1], [15, 1], [7, 7], [12, 10], [15, 15], [2, 8]]   # sums it does by itself until you touch it
@@ -154,7 +154,8 @@ func _setup_logic() -> void:
 	main.place("station", origin + Vector2i(9, 4))
 	for spot in [Vector2i(11, 4), Vector2i(11, 5), Vector2i(9, 3), Vector2i(10, 3)]:
 		main.place("solar", origin + spot)
-	for spot in [Vector2i(8, 7), Vector2i(8, 6), Vector2i(8, 5)]:
+	main.place_board(origin + Vector2i(4, 8), origin + Vector2i(6, 10))
+	for spot in [Vector2i(8, 5), Vector2i(8, 6), Vector2i(8, 7), Vector2i(8, 8), Vector2i(8, 9), Vector2i(8, 10), Vector2i(7, 10)]:
 		main.place("cable", origin + spot)
 	var station = main.occupied[origin + Vector2i(9, 4)]
 	main.battery[station] = main.battery_cap(station)
@@ -192,7 +193,7 @@ func _tick_logic() -> void:
 
 # Four slices side by side. Each adds one bit of A and B, and hands its carry to the next one on the left.
 func _setup_adder() -> void:
-	_clear_area(SLICE.x * BITS + 3, SLICE.y + 2)
+	_clear_area(SLICE.x * BITS + 9, SLICE.y + 2)
 	main.stock.append(main.START_STOCK.duplicate())
 	main.metal_unlocked.append(false)
 	main.metal_unlocked[0] = true
@@ -210,6 +211,15 @@ func _setup_adder() -> void:
 	lamps.append(main.occupied[corner + Vector2i(-1, 4)])
 	_sign(str(1 << BITS), lamps[BITS], Color.WHITE)
 	main.sandbox = PARTS
+	main.place_board(corner + Vector2i(-1, 0), corner + Vector2i(SLICE.x * BITS - 1, SLICE.y - 1))
+	var right := corner + Vector2i(SLICE.x * BITS, 9)   # its power: one cable
+	main.place("cable", right)
+	main.place("cable", right + Vector2i(1, 0))
+	main.place("station", right + Vector2i(2, 0))
+	main.place("solar", right + Vector2i(2, 2))
+	main.place("solar", right + Vector2i(3, 2))
+	var station = main.occupied[right + Vector2i(2, 0)]
+	main.battery[station] = main.battery_cap(station)
 	_look_at(Vector2(corner) + Vector2(SLICE.x * BITS - 1, SLICE.y - 1) / 2.0 - Vector2(3.0, 3.0), 0.52)   # a bit further out than you can zoom, so all of it fits
 
 
@@ -251,6 +261,9 @@ func _tick_adder() -> void:
 		shown_sum += 1
 	var text := "Adding machine:   %d + %d = %d\n20 gates work out the answer.\n" % [_number(switches[0]), _number(switches[1]), _number(lamps)]
 	text += "Add up the numbers over the lit lamps." if main.logic.clicked else "Click any switch to take over."
+	var powered := lamps.any(func(lamp): return main.logic.devices.has(lamp) and main.logic.strength(lamp) > 0.0)
+	if not powered:
+		text = "Adding machine:   no power\nIts brain is dark. Connect the edge\nof the board to a blue cable again."
 	if text != caption:
 		caption = text
 		main.hud.show_caption(text)

@@ -21,10 +21,12 @@ is that the base is a machine you wire up and program. Gathering and building st
   looks; the switch and gate are Claude's). Waiting for the user to say if it is fun. If so: put the parts in the normal game (menu, save file,
   enemies), and terminal commands (`devices`, `turret1 off`).
 - The user chose the parts: AND, OR, NOT, XOR, plus a lamp and a wire crossing. All built, shown in the "Adding machine" demo (4-bit adder from `data/circuits.json`).
+  Gates, lamps and switches need a powered circuit board (the user's idea: a "charging mat" for logic): one cable at its edge feeds all of it, without loss.
+  Sensors and turrets are not fed by a board, they need their own cable. A switch makes no power itself, so no board power means no signal.
   Ideas for next: a delay, custom chips (save a circuit as one tile), a "Logic lab" with puzzles. Sounds were discussed (Claude can generate effects), not started.
 - Goal: finish the game at its most basic soon, extra details later. The full loop works: gather, build, train, fight, win or lose.
-- v0.3.0 is published (Windows and Linux) from commit `386ba78`. Added since then: a working EMP, and the data center's mock terminal with robot hacking (`wireshark`, `ddos`),
-  a resource bar at the top, a real Esc menu, and saving (one save, "Continue" on the title).
+- v0.4.0 is built from the commit "Add circuit boards" (check `gh release list` to see if it is published): saving, new interface, hacking terminal, EMP,
+  signals and circuit boards in the demos, and much faster drawing. A "Blackout" demo (battery sensor and power switch) was suggested next, not decided.
 - Nobody has reported a full playthrough of either difficulty mode yet, so the balance is a guess. The Windows build and
   the Victory and Defeat screens have not been checked on a real screen.
 - Also open: play both modes and tune `LEVELS`; enemies only send drones, since nothing else crosses rivers (they could build bridges).
@@ -41,7 +43,7 @@ is that the base is a machine you wire up and program. Gathering and building st
   - `scripts/title_screen.gd` menu and night scene, `demos.gd` playable demo scenes, `settings.gd` saved settings,
     `pause_menu.gd` Esc menu (settings, controls, save), `hud.gd` the bar at the top, `ui_style.gd` shared look of panels and buttons, `pixel_text.gd` block letters (A-Z only)
   - `scripts/enemy_ai.gd` computer players (`LEVELS` at the top sets the difficulty modes), `team_color.gdshader` recolours blue art per player
-  - `scripts/logic.gd` signals: wires, sensor, switch, gates, turret. Not saved by `save_game.gd` yet. `sandbox` in `main.gd` is the free build menu of a demo
+  - `scripts/logic.gd` signals: wires, circuit boards, sensor, switch, gates, turret. Not saved by `save_game.gd` yet. `sandbox` in `main.gd` is the free build menu of a demo
   - `scripts/bridges.gd` timber and steel bridges: planning, building, walking height, collapse
   - `assets/{buildings,units,cables,effects,resources}` are the only art the game loads (`res://assets/...`)
   - `tests/worker_jam.gd` headless simulation: do crowded workers keep gathering? Run it after changing

@@ -59,7 +59,15 @@ func _process(_delta: float) -> bool:
 	elif frame == 300:
 		_check("it leaves your switches alone", "15 + 15 = 30" in main.hud.caption.text)
 		_shot("adder_max")
+		main.remove_at(main.demo.origin + Vector2i(2 + 32, 1 + 9))
+	elif frame == 360:
+		_check("back on, it picks up where it was", main.demo._number(main.demo.lamps) == 30)
 		print("PASS" if failed == 0 else "FAIL")
 		quit(failed)
 		return true
+	elif frame == 330:
+		_shot("adder_dark")
+		_check("not one wire still carries a signal", not main.logic.net_on.values().has(true))
+		_check("cut its one cable and it all goes dark", "no power" in main.hud.caption.text and main.demo._number(main.demo.lamps) == 0)
+		main.place("cable", main.demo.origin + Vector2i(2 + 32, 1 + 9))
 	return false

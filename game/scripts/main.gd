@@ -93,8 +93,8 @@ const CARRY_MAX := 10.0                      # what one worker carries before wa
 const GATHER_RATE := {"wood": 1.5, "water": 2.5, "food": 1.2, "iron_ore": 1.0, "copper_ore": 1.0, "silver_ore": 1.0, "silicon": 1.0}   # units per second
 const DEPOT_BOOST := 1.5                     # a storage depot speeds up gathering nearby
 const DEPOT_RANGE := 450.0                   # ... within this many pixels (about 10 tiles)
-const EXTRA_COSTS := {"cable": {"copper": 1}, "wire": {"copper": 1}, "cross": {"copper": 2}}   # things that are not in BUILDINGS (EMP costs are in EMP_LEVELS)
-const LOCKED_KINDS := ["cable", "wire", "cross", "emp"]       # besides BUILDINGS entries with "needs_metal"
+const EXTRA_COSTS := {"cable": {"copper": 1}, "wire": {"copper": 1}, "cross": {"copper": 2}, "board": {"copper": 1}}   # things that are not in BUILDINGS (EMP costs are in EMP_LEVELS)
+const LOCKED_KINDS := ["cable", "wire", "cross", "board", "emp"]       # besides BUILDINGS entries with "needs_metal"
 # What workers can build. The first four are always open; the rest unlock once a foundry has made some metal.
 # Hotkeys are 1-9, then 0.
 const WORK_FPS := 9.0                 # swings per second x 8 frames
@@ -106,12 +106,12 @@ const GATHER_AROUND := 15              # tiles around a new depot that its build
 const BUILD_SECONDS_PER_SIZE := 3.0   # one worker needs this long per tile of width (a 2x2 house takes 6 s)
 const BUILD_MENU := ["depot", "house", "farm", "foundry", "solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "university", "town", "bridge", "steel_bridge"]
 # Only an engineer can build these. Engineers can also do everything a worker can.
-const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge", "wire", "sensor", "switch", "and", "turret", "cross", "or", "xor", "not", "lamp"]
+const ENGINEER_KINDS := ["solar", "cable", "station", "data", "repeater", "shop", "charger", "emp", "steel_bridge", "wire", "sensor", "switch", "and", "turret", "cross", "or", "xor", "not", "lamp", "board"]
 const BUILD_NAMES := {"bridge": "Timber bridge", "steel_bridge": "Steel bridge", "solar": "Solar panel", "cable": "Cable", "station": "Energy station", "data": "Data center", "emp": "EMP bomb",
 	"repeater": "Repeater", "shop": "Machine shop", "charger": "Charging station", "town": "Town center", "depot": "Storage depot",
 	"house": "House", "farm": "Farm", "foundry": "Foundry", "university": "University",
 	"wire": "Signal wire", "sensor": "Sensor", "switch": "Switch", "and": "AND gate", "turret": "Laser turret",
-	"cross": "Wire crossing", "or": "OR gate", "xor": "XOR gate", "not": "NOT gate", "lamp": "Lamp"}
+	"cross": "Wire crossing", "or": "OR gate", "xor": "XOR gate", "not": "NOT gate", "lamp": "Lamp", "board": "Circuit board"}
 const NEEDS_ENGINEER := "%s needs an engineer: build a university and send a worker there"
 const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png", "steel_bridge": "res://assets/buildings/bridge_steel_icon.png",
 	"solar": "res://assets/buildings/solar_panel_64.png", "cable": "res://assets/cables/cable_NE_SW.png",
@@ -124,7 +124,7 @@ const BUILD_ICONS := {"bridge": "res://assets/buildings/bridge_timber_icon.png",
 	"wire": "res://assets/buildings/signal_wire_64.png", "sensor": "res://assets/buildings/sensor_64.png", "switch": "res://assets/buildings/switch_sheet.png",
 	"and": "res://assets/buildings/and_gate_sheet.png", "turret": "res://assets/buildings/turret_64.png",
 	"cross": "res://assets/buildings/wire_crossing_64.png", "or": "res://assets/buildings/or_gate_sheet.png", "xor": "res://assets/buildings/xor_gate_sheet.png",
-	"not": "res://assets/buildings/not_gate_sheet.png", "lamp": "res://assets/buildings/lamp_sheet.png"}
+	"not": "res://assets/buildings/not_gate_sheet.png", "lamp": "res://assets/buildings/lamp_sheet.png", "board": "res://assets/buildings/circuit_board_64.png"}
 
 const MAX_PLAYERS := 8
 const CHANNEL_HALF := 6.5         # half the width of a strait, in tiles. Tank range is about 5 tiles.
@@ -198,14 +198,14 @@ const BUILDINGS := {
 	# school: it trains the workers you send inside, instead of making new people
 	"university": {"texture": "res://assets/buildings/university_192.png", "anchor": Vector2(96, 115), "size": 3, "hp": 350, "cost": {"wood": 150, "iron": 50}, "trains": ["engineer"], "school": true, "needs_metal": true},
 	"farm": {"texture": "res://assets/buildings/farm_128.png", "growth": "res://assets/buildings/farm_growth.png", "anchor": Vector2(64, 83), "size": 2, "hp": 1, "cost": {"wood": 50, "water": 20}, "farm": true, "food": 300},
-	# the wiring parts, see logic.gd. Only in the demos so far. frames = pictures side by side, whole = with its turning head
+	# the wiring parts, see logic.gd. on_board = only works on a powered circuit board. Only in the demos so far. frames = pictures side by side, whole = with its turning head
 	"sensor": {"texture": "res://assets/buildings/sensor_base_64.png", "whole": "res://assets/buildings/sensor_64.png", "head": "res://assets/buildings/sensor_head_sheet.png", "anchor": Vector2(32, 53), "size": 1, "hp": 80, "load": 100.0, "logic": true, "cost": {"copper": 15, "silicon": 5}, "needs_metal": true},
 	"switch": {"texture": "res://assets/buildings/switch_sheet.png", "frames": 2, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5}, "needs_metal": true},
-	"and": {"texture": "res://assets/buildings/and_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
-	"or": {"texture": "res://assets/buildings/or_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
-	"xor": {"texture": "res://assets/buildings/xor_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
-	"not": {"texture": "res://assets/buildings/not_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
-	"lamp": {"texture": "res://assets/buildings/lamp_sheet.png", "frames": 2, "anchor": Vector2(32, 53), "size": 1, "hp": 40, "logic": true, "cost": {"copper": 5}, "needs_metal": true},
+	"and": {"texture": "res://assets/buildings/and_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "load": 5.0, "on_board": true, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"or": {"texture": "res://assets/buildings/or_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "load": 5.0, "on_board": true, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"xor": {"texture": "res://assets/buildings/xor_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "load": 5.0, "on_board": true, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"not": {"texture": "res://assets/buildings/not_gate_sheet.png", "frames": 8, "anchor": Vector2(32, 53), "size": 1, "hp": 60, "load": 5.0, "on_board": true, "logic": true, "cost": {"copper": 5, "silicon": 5}, "needs_metal": true},
+	"lamp": {"texture": "res://assets/buildings/lamp_sheet.png", "frames": 2, "anchor": Vector2(32, 53), "size": 1, "hp": 40, "load": 5.0, "on_board": true, "logic": true, "cost": {"copper": 5}, "needs_metal": true},
 	"turret": {"texture": "res://assets/buildings/turret_base_64.png", "whole": "res://assets/buildings/turret_64.png", "head": "res://assets/buildings/turret_head_sheet.png", "anchor": Vector2(32, 53), "size": 1, "hp": 200, "load": 500.0, "logic": true, "cost": {"iron": 40, "copper": 20, "silicon": 10}, "needs_metal": true},
 	# cost and seconds_per_tile are for each tile of river crossed, see bridges.gd
 	"bridge": {"texture": "res://assets/buildings/bridge_timber_icon.png", "pieces": "res://assets/buildings/bridge_timber.png", "anchor": Vector2(80, 80), "size": 2, "hp": 200, "cost": {"wood": 6}, "bridge": true, "seconds_per_tile": 0.6},
@@ -336,6 +336,7 @@ class Unit:
 var units: Array[Unit] = []
 var tool_ready := {}        # hacking tool -> the clock time it has recharged
 var selection: Array[Unit] = []
+var board_start := NO_CELL   # where you started dragging out a circuit board
 var dragging := false       # left button is down in select mode
 var drag_start := Vector2.ZERO         # world position where the drag began
 var drag_start_screen := Vector2.ZERO  # same, in window pixels
@@ -451,6 +452,7 @@ func _ready() -> void:
 	fx_layer.draw.connect(_draw_projectiles)
 	fx_layer.draw.connect(_draw_sparks)
 	logic.setup(self)
+	move_child(logic.board_layer, overlay.get_index())
 	move_child(logic.layer, overlay.get_index())   # on the ground, under everything that stands on it
 
 	ghost = _make_sprite(null, Vector2.ZERO)
@@ -998,6 +1000,11 @@ func build_cell(point: Vector2, size: int) -> Vector2i:
 # --- building -----------------------------------------------------------------
 
 func can_place(kind: String, cell: Vector2i) -> bool:
+	if kind == "board":   # also slides in under wires and gates that are already there
+		return in_map(cell) and not logic.boards.has(cell) and not bridges.cells.has(cell) and not cables.has(cell) and not deposits.has(cell) \
+			and not sites.has(cell) and (not occupied.has(cell) or logic.fits_on_board(building_hp[occupied[cell]].kind))
+	if logic.boards.has(cell) and kind == "cable":
+		return false   # the board itself carries the power
 	if logic.wires.has(cell) and kind != "emp":
 		return kind == "cross" and not logic.crossings.has(cell)   # turns a piece of wire into a crossing
 	if kind in ["cable", "wire", "cross"]:
@@ -1005,7 +1012,7 @@ func can_place(kind: String, cell: Vector2i) -> bool:
 	if kind == "emp":
 		return in_map(cell) and not occupied.has(cell) and not deposits.has(cell) and not sites.has(cell)
 	for c in footprint(cell, BUILDINGS[kind].size):
-		if not in_map(c) or occupied.has(c) or cables.has(c) or logic.wires.has(c) or deposits.has(c) or sites.has(c) or bridges.cells.has(c):
+		if not in_map(c) or occupied.has(c) or cables.has(c) or logic.wires.has(c) or (logic.boards.has(c) and not logic.fits_on_board(kind)) or deposits.has(c) or sites.has(c) or bridges.cells.has(c):
 			return false
 		for unit in units:
 			if not unit.info.get("flies", false) and world_to_cell(unit.node.position) == c:
@@ -1048,6 +1055,10 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 	if kind == "cross":
 		logic.add_crossing(cell)
 		return true
+	if kind == "board":
+		logic.boards[cell] = true
+		refresh_cables()
+		return true
 	if kind == "cable":
 		var cable := _make_sprite(null, CABLE_ANCHOR)
 		cable.position = cell_to_world(Vector2(cell))
@@ -1068,7 +1079,7 @@ func place(kind: String, cell: Vector2i, player := 0, free := false) -> bool:
 		building.add_child(bar)
 		building_hp[building] = {"hp": float(info.hp), "max": float(info.hp), "bar": bar, "aim": info.anchor.y * 0.4, "kind": kind, "player": player}
 		building_cells[building] = footprint(cell, info.size)
-		if info.has("load") or info.has("battery_wh"):
+		if (info.has("load") and not info.has("on_board")) or info.has("battery_wh"):
 			var light := StatusLight.new()
 			light.position = Vector2(0, -top - 13)
 			if info.has("battery_wh"):
@@ -1355,6 +1366,8 @@ func remove_at(cell: Vector2i) -> void:
 		cables.erase(cell)
 	elif occupied.has(cell) and building_hp[occupied[cell]].player == 0:   # only your own
 		destroy_building(occupied[cell], false)
+	else:
+		logic.boards.erase(cell)   # last, so you first take away what stands on it
 	refresh_cables()
 
 
@@ -1362,7 +1375,7 @@ func cable_name(cell: Vector2i) -> String:
 	var parts: PackedStringArray = []
 	for side in SIDES:
 		var next: Vector2i = cell + SIDES[side]
-		if cables.has(next) or occupied.has(next):
+		if cables.has(next) or logic.boards.has(next) or (occupied.has(next) and logic.carries_power(next)):
 			parts.append(side)
 	if parts.is_empty():
 		return "cable_NE_SW"
@@ -1373,6 +1386,16 @@ func refresh_cables() -> void:
 	power_dirty = true  # anything that changes the wiring changes the power
 	for cell in cables:
 		cables[cell].texture = load("res://assets/cables/%s.png" % cable_name(cell))
+
+
+# Fill a rectangle with circuit board, as far as there is room.
+func place_board(from: Vector2i, to: Vector2i) -> void:
+	var area := Rect2i(from, Vector2i.ZERO).expand(to)
+	for x in area.size.x + 1:
+		for y in area.size.y + 1:
+			var cell := area.position + Vector2i(x, y)
+			if can_place("board", cell) and not place("board", cell):
+				return   # cannot pay for more
 
 
 # Lay cable or signal wire from one cell to another without leaving diagonal gaps.
@@ -1566,6 +1589,9 @@ func recompute_power() -> void:
 	for c in cables:
 		cells[c] = true
 	for c in occupied:
+		if logic.carries_power(c):
+			cells[c] = true
+	for c in logic.boards:
 		cells[c] = true
 	for unit in units:   # parked rovers join the network they are touching
 		if unit.dock != NO_CELL and ([Vector2i.ZERO] + NEIGHBORS).any(func(d): return cables.has(unit.dock + d) or occupied.has(unit.dock + d)):
@@ -1582,7 +1608,7 @@ func recompute_power() -> void:
 			comp.append(c)
 			for d in NEIGHBORS:
 				var n: Vector2i = c + d
-				if cells.has(n) and not seen.has(n) and not outages.has(n):
+				if cells.has(n) and not seen.has(n) and not outages.has(n) and not logic.keeps_apart(c, n):
 					seen[n] = true
 					stack.append(n)
 		solve_grid(comp)
@@ -1756,7 +1782,7 @@ func spread(volt: Dictionary, queue: Array[Vector2i], inside: Dictionary,
 			continue
 		for d in NEIGHBORS:
 			var b: Vector2i = a + d
-			if not inside.has(b):
+			if not inside.has(b) or logic.keeps_apart(a, b):
 				continue
 			var nv := v
 			if cables.has(b):
@@ -1775,6 +1801,7 @@ func spread(volt: Dictionary, queue: Array[Vector2i], inside: Dictionary,
 
 
 func apply_power_visuals() -> void:
+	logic.board_layer.queue_redraw()
 	for cell in cables:
 		var v: float = cell_voltage.get(cell, 0.0)
 		if v >= MIN_VOLTAGE:
@@ -3476,7 +3503,7 @@ func _knock_out(at: Vector2, level: Dictionary) -> void:
 		if not unit.info.get("builder", false) and _iso_distance(unit.node.position, at) <= level.range:
 			unit.stunned = maxf(unit.stunned, clock + level.stun)
 			unit.node.modulate = STUNNED_COLOR
-	for group in [cables.keys(), occupied.keys()]:
+	for group in [cables.keys(), occupied.keys(), logic.boards.keys()]:
 		for cell in group:
 			if _iso_distance(cell_to_world(Vector2(cell)), at) > level.range:
 				continue
@@ -3557,6 +3584,7 @@ func _update_emp(delta: float) -> void:
 
 func set_mode(new_mode: String) -> void:
 	mode = new_mode
+	board_start = NO_CELL
 	dragging = false
 	ghost.visible = false
 	ghost.frame = 0
@@ -3579,7 +3607,7 @@ func set_mode(new_mode: String) -> void:
 func _update_help() -> void:
 	var text := ""
 	if mode == "remove":
-		text = "Remove: click a building or cable. Half the cost comes back"
+		text = "Remove: click a building or cable. Hold to wipe away empty circuit board. Half the cost comes back"
 	elif mode == "emp":
 		text = "Placing: EMP bomb, level %d (U switches)" % emp_level
 	elif is_bridge(mode):
@@ -3588,6 +3616,8 @@ func _update_help() -> void:
 		text = "Placing: Cable. Drag to lay a line"
 	elif mode == "wire":
 		text = "Placing: Signal wire. Drag to lay a line"
+	elif mode == "board":
+		text = "Placing: Circuit board. Drag out a rectangle, then connect one power cable to its edge"
 	elif mode == "cross":
 		text = "Placing: Wire crossing. Two wires pass without touching"
 	elif mode in Logic.GATES:
@@ -3648,6 +3678,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var cell := world_to_cell(get_global_mouse_position())
 			drag_cable(last_cable_cell, cell)
 			last_cable_cell = cell
+		elif event.button_mask & MOUSE_BUTTON_MASK_LEFT and mode == "remove":   # wipes away board, but never what stands on it
+			var cell := world_to_cell(get_global_mouse_position())
+			if logic.boards.has(cell) and not occupied.has(cell) and not logic.wires.has(cell):
+				remove_at(cell)
 
 
 func _zoom(step: int) -> void:
@@ -3666,6 +3700,8 @@ func _left_click(point: Vector2) -> void:
 		place(mode, build_cell(point, BUILDINGS[mode].size))
 	elif mode == "emp":
 		place("emp", world_to_cell(point))
+	elif mode == "board":
+		board_start = world_to_cell(point)   # placed when you let go
 	elif mode == "cross":
 		place("cross", world_to_cell(point))
 	elif mode in ["cable", "wire"]:
@@ -3690,6 +3726,10 @@ func is_box_drag() -> bool:
 
 
 func _left_release(point: Vector2) -> void:
+	if board_start != NO_CELL:
+		place_board(board_start, world_to_cell(point))
+		board_start = NO_CELL
+		return
 	if not dragging:
 		return
 	var box_drag := is_box_drag()
@@ -3915,7 +3955,7 @@ func _process(delta: float) -> void:
 	update_town_production(delta)
 	update_command_panel(delta)
 	update_hud(delta)
-	if sandbox.is_empty() and (BUILDINGS.has(mode) or mode in ["cable", "wire", "cross", "emp"]) and not (has_worker_selected() and has_builder_for(mode)):
+	if sandbox.is_empty() and (BUILDINGS.has(mode) or mode in ["cable", "wire", "cross", "board", "emp"]) and not (has_worker_selected() and has_builder_for(mode)):
 		set_mode("select")   # no worker, no building
 
 	clock += delta
@@ -4135,6 +4175,14 @@ func _draw_overlay() -> void:
 	if mode in ["wire", "cross"]:
 		var here := world_to_cell(get_global_mouse_position())
 		overlay.draw_colored_polygon(_diamond(cell_to_world(Vector2(here))), Color(1.0, 0.85, 0.3, 0.45) if can_place(mode, here) else Color(1.0, 0.3, 0.3, 0.45))
+	elif mode == "board":
+		var here := world_to_cell(get_global_mouse_position())
+		var area := Rect2i(here if board_start == NO_CELL else board_start, Vector2i.ZERO).expand(here)
+		for x in area.size.x + 1:
+			for y in area.size.y + 1:
+				var cell := area.position + Vector2i(x, y)
+				if not logic.boards.has(cell):
+					overlay.draw_colored_polygon(_diamond(cell_to_world(Vector2(cell))), Color(0.2, 1.0, 0.7, 0.45) if can_place("board", cell) else Color(1.0, 0.3, 0.3, 0.45))
 	elif mode in ["sensor", "turret"]:
 		logic.draw_reach(overlay, mode, ghost.position)
 	elif mode == "select":
